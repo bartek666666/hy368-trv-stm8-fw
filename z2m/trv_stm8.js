@@ -53,6 +53,10 @@ const definition = {
             .withDescription('Wyzwól rekalibrację skoku (bez restartu)'),
         e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement'])
             .withDescription('Stan błędu (zamiast zawieszania głowicy)'),
+        e.binary('window_detection', ea.STATE, 'ON', 'OFF')
+            .withDescription('Wykryto otwarte okno (zawór zamknięty) — detekcja po spadku temp'),
+        e.binary('window_detection_enable', ea.STATE_SET, 'ON', 'OFF')
+            .withDescription('Lokalna detekcja otwartego okna (bez czujnika)'),
         e.battery(),
         e.numeric('battery_mv', ea.STATE).withUnit('mV')
             .withDescription('Napięcie baterii (diagnostyka, VREFINT)'),
@@ -73,6 +77,8 @@ const definition = {
             [10, 'system_mode', tuya.valueConverterBasic.lookup({         // DP_MODE
                 auto: 0, manual: 1})],
             [11, 'proportional_band', tuya.valueConverter.divideBy10],    // DP_PBAND ×10
+            [12, 'window_detection', tuya.valueConverter.raw],           // DP_WINDOW (report)
+            [13, 'window_detection_enable', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_WINDOW_EN
         ],
     },
 };

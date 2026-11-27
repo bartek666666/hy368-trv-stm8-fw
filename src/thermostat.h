@@ -15,5 +15,7 @@ void    thermostat_set_pband(uint8_t pb_x10);   /* pasmo proporcjonalne ×10 °C
 int16_t thermostat_get_target(void);        /* ×10 °C */
 tmode_t thermostat_get_mode(void);
 void    thermostat_notify_rx(void);         /* wołać przy odebraniu ramki z HA (reset failsafe) */
+uint8_t thermostat_window_open(void);       /* 1 = wykryto otwarte okno (zawór zamknięty) */
+void    thermostat_set_window_enable(uint8_t en);
 
 #endif

@@ -16,6 +16,8 @@
 #define DP_OFFSET     9   /* set korekta temperatury (×10, od HA/zewn. czujnika) */
 #define DP_MODE      10   /* set tryb: 0=AUTO (termostat), 1=MANUAL_POS (%) */
 #define DP_PBAND     11   /* set pasmo proporcjonalne regulatora (×10 °C, 5..60) */
+#define DP_WINDOW    12   /* report: wykryto otwarte okno (zawór zamknięty) */
+#define DP_WINDOW_EN 13   /* set: włącz/wyłącz detekcję otwartego okna */
 
 void uart_init(void);
 void uart_poll(void);

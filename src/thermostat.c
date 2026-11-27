@@ -18,6 +18,12 @@
 #define SILENCE_LIMIT 1800  /* [s] cisza HA -> failsafe (MANUAL->AUTO); ~30 min */
 #define DESCALE_INTERVAL 604800UL  /* [s] odkamienianie: pełny skok zaworu raz na 7 dni */
 
+/* --- detekcja otwartego okna (po spadku temperatury) --- */
+#define WIN_WINDOW_S   120   /* okno obserwacji trendu [s] */
+#define WIN_DROP_X10   5     /* spadek >=0.5 °C w oknie => okno otwarte */
+#define WIN_REOPEN_X10 3     /* wzrost >=0.3 °C od minimum => okno zamknięte */
+#define WIN_TIMEOUT_S  1200  /* max czas zamknięcia zaworu [s] (20 min) */
+
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
 static int16_t s_offset  = 0;     /* korekta z HA (do zewn. czujnika) */
@@ -25,6 +31,11 @@ static uint8_t s_pband   = 20;    /* pasmo proporcjonalne ×10 °C (domyślnie 2
 static uint8_t s_last_pos = 0;
 static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
 static uint32_t s_descale = 0;    /* [s] licznik do odkamieniania */
+static uint8_t  s_win_en  = 1;    /* detekcja okna włączona */
+static uint8_t  s_window  = 0;    /* okno wykryte (zawór zamknięty) */
+static int16_t  s_win_ref = 200;  /* temp. odniesienia sprzed okna obserwacji */
+static int16_t  s_win_min = 200;  /* minimum temp. podczas otwartego okna */
+static uint16_t s_win_t   = 0;    /* licznik okna obserwacji / czasu zamknięcia */
 
 void thermostat_init(void)
 {
@@ -46,6 +57,8 @@ void thermostat_set_pband(uint8_t pb_x10)   { if (pb_x10>=5 && pb_x10<=60){ s_pb
 int16_t thermostat_get_target(void)         { return s_target; }
 tmode_t thermostat_get_mode(void)           { return s_mode; }
 void    thermostat_notify_rx(void)          { s_silence = 0; }  /* HA żyje — reset failsafe */
+uint8_t thermostat_window_open(void)        { return s_window; }
+void    thermostat_set_window_enable(uint8_t en) { s_win_en = en?1:0; if(!en) s_window=0; }
 
 void thermostat_task(void)
 {
@@ -58,6 +71,26 @@ void thermostat_task(void)
     /* odkamienianie: co 7 dni pełny skok zaworu (gdy silnik wolny) — anti-calc + rekalibracja */
     if (s_descale < DESCALE_INTERVAL) s_descale++;
     else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(); }
+
+    /* detekcja otwartego okna po nagłym spadku temperatury (nadrzędna nad trybem) */
+    if (s_win_en) {
+        int16_t t = ntc_get_temp();
+        if (!s_window) {
+            if (++s_win_t >= WIN_WINDOW_S) {
+                if (s_win_ref - t >= WIN_DROP_X10) {   /* nagły spadek => okno otwarte */
+                    s_window = 1; s_win_min = t; s_win_t = 0;
+                    motor_set_percent(0);              /* zamknij zawór */
+                }
+                s_win_ref = t; s_win_t = 0;
+            }
+        } else {                                       /* okno otwarte: zawór zamknięty */
+            if (t < s_win_min) s_win_min = t;
+            if (t - s_win_min >= WIN_REOPEN_X10 || ++s_win_t >= WIN_TIMEOUT_S) {
+                s_window = 0; s_win_ref = t; s_win_t = 0;   /* okno zamknięte / timeout => wznów */
+            }
+        }
+        if (s_window) return;                          /* pomiń regulację gdy okno otwarte */
+    }
 
     if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana przez HA/BT */
 

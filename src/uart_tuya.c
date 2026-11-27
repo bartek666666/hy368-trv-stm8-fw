@@ -76,6 +76,7 @@ static void report_all(void)
     n += put_dp_val(buf+n, DP_POSITION,   0x02, motor_get_percent(), 4);
     n += put_dp_val(buf+n, DP_BATTERY,    0x02, battery_get_pct(), 4);
     n += put_dp_val(buf+n, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
+    n += put_dp_val(buf+n, DP_WINDOW,     0x01, thermostat_window_open(), 1);
     n += put_dp_val(buf+n, DP_FAULT,      0x04, (uint8_t)motor_get_fault(), 1);
     send_frame(CMD_DP_REPORT, buf, n);
 }
@@ -97,6 +98,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_OFFSET:    thermostat_set_offset((int16_t)val); break;      /* korekta */
             case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
+            case DP_WINDOW_EN: thermostat_set_window_enable((uint8_t)val); break;
             case DP_CALIBRATE: motor_calibrate(); break;
             case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
                                if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);
