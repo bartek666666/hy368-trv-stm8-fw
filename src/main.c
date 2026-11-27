@@ -98,7 +98,13 @@ void main(void)
     iwdg_init();
     enable_irq();
 
-    motor_autostart();             /* samoczynny homing/kalibracja po resecie */
+    /* odliczanie startowe na LCD (5..1), potem samoczynny homing/kalibracja */
+    { uint8_t cd; for (cd = STARTUP_CD; cd; cd--) {
+        uint32_t t0 = g_ms;
+        lcd_show_count(cd);
+        while ((uint16_t)(g_ms - t0) < 1000) { iwdg_kick(); wfi(); }
+    } }
+    motor_autostart();
 
     for (;;) {
         iwdg_kick();

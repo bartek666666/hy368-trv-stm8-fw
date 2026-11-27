@@ -64,6 +64,17 @@ void lcd_on(void)  { if (!s_lcd_on) { ht_command(HT_LCD_ON);  s_lcd_on = 1; } }
 void lcd_off(void) { if ( s_lcd_on) { ht_command(HT_LCD_OFF); s_lcd_on = 0; } }
 void lcd_activity(void) { s_idle = 0; lcd_on(); }   /* dotknięcie przycisku -> wybudź LCD */
 
+/* wyświetl pojedynczą cyfrę (odliczanie startowe); adresy segmentów placeholder */
+void lcd_show_count(uint8_t n)
+{
+    uint8_t s = seg7[n % 10];
+    s_idle = 0; lcd_on();
+    ht_write_nibble(2, s & 0x0F);
+    ht_write_nibble(3, s >> 4);
+    ht_write_nibble(0, 0); ht_write_nibble(1, 0);   /* pola cyfr dziesiątek — puste */
+    ht_write_nibble(4, 0); ht_write_nibble(5, 0);
+}
+
 void lcd_init(void)
 {
     P_ODR(LCD_PORT)|=LCD_CS;

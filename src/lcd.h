@@ -7,4 +7,5 @@ void lcd_render(void);
 void lcd_on(void);
 void lcd_off(void);
 void lcd_activity(void);   /* wybudź LCD (dotknięcie przycisku) */
+void lcd_show_count(uint8_t n);  /* wyświetl cyfrę (odliczanie startowe) */
 #endif
