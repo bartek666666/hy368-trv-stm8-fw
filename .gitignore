@@ -1,0 +1,10 @@
+build/
+*.rel
+*.ihx
+*.map
+*.mem
+*.lst
+*.sym
+*.asm
+*.cdb
+*.lk

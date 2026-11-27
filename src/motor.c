@@ -1,0 +1,158 @@
+/* motor.c — maszyna stanów zaworu.
+ * Mostek H (PE0-3 + PE6 EN, fazy z RE), PWM przez tick, detekcja stall na PC2
+ * z debounce i "blankiem" rozruchu kompensowanym napięciem baterii, pozycja czasowa.
+ */
+#include "stm8l052.h"
+#include "config.h"
+#include "cfg.h"
+#include "battery.h"
+#include "motor.h"
+
+typedef enum { ST_IDLE, ST_OPEN, ST_CLOSE, ST_CAL_CLOSE, ST_CAL_OPEN, ST_HOME, ST_BRAKE, ST_ERR } mstate_t;
+
+static volatile mstate_t s_state = ST_IDLE;
+static volatile uint16_t s_pos_ms   = 0;     /* pozycja: czas od pełnego zamknięcia */
+static volatile uint16_t s_target_ms= 0;     /* docelowa pozycja w ms */
+static volatile uint16_t s_run_ms   = 0;     /* czas trwania bieżącego ruchu */
+static volatile uint8_t  s_pwm      = 0;     /* licznik PWM */
+static volatile uint8_t  s_stall_cnt= 0;
+static volatile uint8_t  s_brake_ms = 0;
+static uint8_t  s_retry = 0;
+static motor_fault_t s_fault = MF_OK;
+static uint8_t  s_target_pct = 0;
+
+/* ---- warstwa mostka H (fazy z RE) ---- */
+static void bridge_coast(void){ P_ODR(MOT_PORT) &= ~(MOT_INMASK); }
+static void bridge_brake(void){ P_ODR(MOT_PORT) |= MOT_INMASK; }      /* 1111 = zwarcie */
+static void bridge_open_phase(void){                                  /* PE0,1=1 PE2,3=0 */
+    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
+    P_ODR(MOT_PORT) = v | MOT_IN0 | MOT_IN1;
+}
+static void bridge_close_phase(void){                                 /* PE2,3=1 PE0,1=0 */
+    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
+    P_ODR(MOT_PORT) = v | MOT_IN2 | MOT_IN3;
+}
+static void motor_en(uint8_t on){ if(on) P_ODR(MOT_PORT)|=MOT_EN; else P_ODR(MOT_PORT)&=~MOT_EN; }
+
+/* blank rozruchu: ignoruj stall przez N ms (prąd rozruchowy); dłużej przy słabej baterii */
+static uint8_t inrush_blank_ms(void)
+{
+    uint16_t mv = battery_get_mv();
+    if (mv < 2600) return 120;   /* słaba bateria: dłuższy blank, mniej fałszywych stall */
+    if (mv < 2900) return 90;
+    return 60;
+}
+
+void motor_init(void){ bridge_coast(); motor_en(0); s_state = ST_IDLE; }
+
+/* ---- ISR 1 ms: PWM + stall + liczniki ---- */
+void motor_tick(void)
+{
+    if (s_state == ST_BRAKE) { if (s_brake_ms) s_brake_ms--; return; }
+    if (s_state != ST_OPEN && s_state != ST_CLOSE && s_state != ST_HOME &&
+        s_state != ST_CAL_OPEN && s_state != ST_CAL_CLOSE) return;
+
+    s_run_ms++;
+    /* PWM: faza aktywna część okresu, coast resztę */
+    if (++s_pwm >= MOTOR_PWM_PERIOD) s_pwm = 0;
+    if (s_pwm < (MOTOR_PWM_PERIOD * 3 / 4)) {
+        if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) bridge_open_phase();
+        else bridge_close_phase();
+    } else {
+        bridge_coast();
+    }
+
+    /* pozycja */
+    if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) { if (s_pos_ms < 65000) s_pos_ms++; }
+    else { if (s_pos_ms) s_pos_ms--; }
+
+    /* stall (po blanku rozruchu) */
+    if (s_run_ms > inrush_blank_ms()) {
+        if (P_IDR(STALL_PORT) & STALL_PIN) {
+            if (++s_stall_cnt >= g_cfg.stall_debounce) s_stall_cnt = 0xFF; /* flaga stall */
+        } else {
+            s_stall_cnt = 0;
+        }
+    }
+}
+
+static void enter_brake(void){ bridge_brake(); s_brake_ms = 30; s_state = ST_BRAKE; }
+static void start_move(mstate_t st){
+    s_run_ms = 0; s_stall_cnt = 0; s_pwm = 0; motor_en(1); s_state = st;
+}
+
+void motor_set_percent(uint8_t pct)
+{
+    if (pct > 100) pct = 100;
+    s_target_pct = pct;
+    s_target_ms = (uint16_t)(((uint32_t)pct * g_cfg.valve_max_ms) / 100u);
+}
+
+void motor_calibrate(void){ s_retry = 0; start_move(ST_CAL_CLOSE); }
+
+/* auto-start po resecie — bez ingerencji użytkownika (naprawia bolączkę stocku).
+ * Mamy kalibrację w EEPROM -> szybki homing (dojazd do zamknięcia = pozycja 0).
+ * Brak kalibracji (pierwszy start) -> pełna auto-kalibracja skoku. */
+void motor_autostart(void)
+{
+    if (g_cfg.valve_max_ms >= 1000 && g_cfg.valve_max_ms <= 60000)
+        start_move(ST_HOME);
+    else { s_retry = 0; start_move(ST_CAL_CLOSE); }
+}
+
+uint8_t motor_get_percent(void)
+{
+    if (!g_cfg.valve_max_ms) return 0;
+    return (uint8_t)(((uint32_t)s_pos_ms * 100u) / g_cfg.valve_max_ms);
+}
+uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
+motor_fault_t motor_get_fault(void){ return s_fault; }
+void motor_clear_fault(void){ s_fault = MF_OK; if (s_state==ST_ERR) s_state=ST_IDLE; }
+
+/* ---- nadzór z pętli głównej ---- */
+void motor_service(void)
+{
+    uint8_t stalled = (s_stall_cnt == 0xFF);
+
+    switch (s_state) {
+    case ST_BRAKE:
+        if (s_brake_ms == 0) { bridge_coast(); motor_en(0); s_state = ST_IDLE; }
+        break;
+
+    case ST_CAL_CLOSE:   /* jedź do zera aż stall = pełne zamknięcie */
+        if (stalled) { s_pos_ms = 0; start_move(ST_CAL_OPEN); }
+        else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        break;
+    case ST_CAL_OPEN:    /* jedź do oporu = pełne otwarcie, zapisz max */
+        if (stalled) {
+            g_cfg.valve_max_ms = s_pos_ms;
+            extern void cfg_save(void); cfg_save();
+            enter_brake();
+        } else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        break;
+    case ST_HOME:        /* dojazd do zamknięcia -> pozycja referencyjna 0 */
+        if (stalled) { s_pos_ms = 0; enter_brake(); }
+        else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        break;
+
+    case ST_OPEN:
+        if (stalled) {                      /* stall przed celem = nieoczekiwany */
+            if (s_pos_ms + 150 < s_target_ms && s_retry < CAL_RETRY_MAX) {
+                s_retry++; start_move(ST_CLOSE);   /* cofnij i spróbuj ponownie */
+            } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); }
+        } else if (s_pos_ms >= s_target_ms) { s_retry = 0; enter_brake(); }
+        break;
+    case ST_CLOSE:
+        if (stalled && s_pos_ms > 150) {
+            if (s_retry < CAL_RETRY_MAX) { s_retry++; start_move(ST_OPEN); }
+            else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); }
+        } else if (s_pos_ms <= s_target_ms) { s_retry = 0; enter_brake(); }
+        break;
+
+    case ST_IDLE:
+        if (s_target_ms > s_pos_ms + 50) start_move(ST_OPEN);
+        else if (s_target_ms + 50 < s_pos_ms) start_move(ST_CLOSE);
+        break;
+    default: break;
+    }
+}

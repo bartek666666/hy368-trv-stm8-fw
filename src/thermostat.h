@@ -1,0 +1,18 @@
+/* thermostat.h — autonomiczna regulacja: tryb AUTO (do NTC+offset) + MANUAL_POS (%). */
+#ifndef THERMOSTAT_H
+#define THERMOSTAT_H
+#include <stdint.h>
+
+typedef enum { MODE_AUTO = 0, MODE_MANUAL_POS = 1 } tmode_t;
+
+void    thermostat_init(void);
+void    thermostat_task(void);              /* reguluje w AUTO (woła motor_set_percent) */
+void    thermostat_set_target(int16_t t_x10);
+void    thermostat_set_offset(int16_t off_x10);
+void    thermostat_set_mode(tmode_t m);
+void    thermostat_set_manual_pos(uint8_t pct);
+void    thermostat_set_pband(uint8_t pb_x10);   /* pasmo proporcjonalne ×10 °C */
+int16_t thermostat_get_target(void);        /* ×10 °C */
+tmode_t thermostat_get_mode(void);
+
+#endif

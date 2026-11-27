@@ -1,0 +1,25 @@
+/* uart_tuya.h — protokół Tuya MCU 55AA + własne DP. */
+#ifndef UART_TUYA_H
+#define UART_TUYA_H
+#include "stm8l052.h"
+#include <stdint.h>
+
+/* własne DP (external converter Z2M) */
+#define DP_POSITION   1   /* set/report % otwarcia */
+#define DP_LOCAL_TEMP 2   /* report °C×10 */
+#define DP_TARGET     3   /* set/report target ×2 */
+#define DP_BATTERY    4   /* report % */
+#define DP_FAULT      5   /* report kod błędu */
+#define DP_CALIBRATE  6   /* set trigger */
+#define DP_STALL_THR  7   /* set próg stall */
+#define DP_BATT_MV    8   /* report mV (diag) */
+#define DP_OFFSET     9   /* set korekta temperatury (×10, od HA/zewn. czujnika) */
+#define DP_MODE      10   /* set tryb: 0=AUTO (termostat), 1=MANUAL_POS (%) */
+#define DP_PBAND     11   /* set pasmo proporcjonalne regulatora (×10 °C, 5..60) */
+
+void uart_init(void);
+void uart_poll(void);
+void uart_rx_isr(void) __interrupt(IRQ_USART1_RX);
+void uart_request_report(void);   /* zaznacz do wysłania raport DP */
+
+#endif

@@ -1,0 +1,112 @@
+/* main.c — rdzeń FW głowicy TRV (STM8L052C6, SDCC).
+ * Scheduler kooperacyjny oparty o tick 1 ms (TIM4). Moduły wołane z pętli głównej.
+ */
+#include "stm8l052.h"
+#include "config.h"
+#include "motor.h"
+#include "thermostat.h"
+#include "ntc.h"
+#include "battery.h"
+#include "lcd.h"
+#include "uart_tuya.h"
+#include "buttons.h"
+#include "faults.h"
+#include "cfg.h"
+
+volatile uint32_t g_ms = 0;        /* licznik milisekund */
+
+/* --------- init zegara: HSI 16 MHz, bez podziału --------- */
+static void clock_init(void)
+{
+    CLK_CKDIVR = CLK_CKDIVR_HSIDIV_1;      /* f_CPU = 16 MHz */
+    CLK_PCKENR1 = 0xFF;                     /* zegary peryferiów (TIM/USART) */
+    CLK_PCKENR2 = 0xFF;                     /* ADC itd. */
+}
+
+/* --------- init GPIO wg mapy z RE --------- */
+static void gpio_init(void)
+{
+    /* Mostek H (GPIOE): PE0-3 + PE6 wyjścia push-pull, stan niski (brake zwolniony) */
+    P_DDR(MOT_PORT) |= (MOT_INMASK | MOT_EN);
+    P_CR1(MOT_PORT) |= (MOT_INMASK | MOT_EN);
+    P_ODR(MOT_PORT) &= ~(MOT_INMASK | MOT_EN);
+
+    /* LCD (GPIOD): CLK/DATA/CS wyjścia push-pull */
+    P_DDR(LCD_PORT) |= (LCD_CLK | LCD_DATA | LCD_CS);
+    P_CR1(LCD_PORT) |= (LCD_CLK | LCD_DATA | LCD_CS);
+
+    /* Stall (PC2): wejście pływające */
+    P_DDR(STALL_PORT) &= ~STALL_PIN;
+    P_CR1(STALL_PORT) &= ~STALL_PIN;
+
+    /* Przyciski (GPIOC): wejścia z pull-up */
+    P_DDR(BTN_PORT) &= ~BTN_MASK;
+    P_CR1(BTN_PORT) |= BTN_MASK;
+}
+
+/* --------- TIM4: przerwanie co 1 ms --------- */
+static void tick_init(void)
+{
+    TIM4_PSCR = 7;                 /* 16 MHz / 128 = 125 kHz */
+    TIM4_ARR  = 125 - 1;           /* 125 kHz / 125 = 1 kHz = 1 ms */
+    TIM4_IER  = TIM4_IER_UIE;
+    TIM4_CR1  = TIM4_CR1_CEN;
+}
+
+void tim4_isr(void) __interrupt(IRQ_TIM4_UPD)
+{
+    TIM4_SR &= ~TIM4_SR_UIF;
+    g_ms++;
+    motor_tick();                  /* sterowanie silnikiem wymaga stałego taktu */
+}
+
+/* --------- watchdog --------- */
+static void iwdg_init(void)
+{
+    IWDG_KR  = IWDG_KEY_ENABLE;
+    IWDG_KR  = IWDG_KEY_ACCESS;
+    IWDG_PR  = 6;                   /* ~1 s timeout */
+    IWDG_RLR = 0xFF;
+    IWDG_KR  = IWDG_KEY_REFRESH;
+}
+static void iwdg_kick(void) { IWDG_KR = IWDG_KEY_REFRESH; }
+
+/* prosty harmonogram: zadanie co N ms */
+static uint8_t due(uint32_t *last, uint16_t period)
+{
+    if ((uint16_t)(g_ms - *last) >= period) { *last = g_ms; return 1; }
+    return 0;
+}
+
+void main(void)
+{
+    uint32_t t_ntc = 0, t_bat = 0, t_lcd = 0, t_btn = 0, t_fault = 0, t_th = 0;
+
+    disable_irq();
+    clock_init();
+    gpio_init();
+    cfg_load();                    /* kalibracja, progi stall z EEPROM */
+    adc_init();
+    uart_init();
+    lcd_init();
+    motor_init();
+    thermostat_init();
+    faults_init();
+    tick_init();
+    iwdg_init();
+    enable_irq();
+
+    motor_autostart();             /* samoczynny homing/kalibracja po resecie */
+
+    for (;;) {
+        iwdg_kick();
+        uart_poll();                           /* obsługa ramek Tuya (ciągle) */
+        if (due(&t_btn,   20))  buttons_poll();
+        if (due(&t_ntc, 1000))  ntc_sample();
+        if (due(&t_th,  1000))  thermostat_task();
+        if (due(&t_bat,10000))  battery_sample();
+        if (due(&t_fault, 100)) faults_task();
+        if (due(&t_lcd,  250))  lcd_render();
+        motor_service();                       /* nadzór ruchu/pozycji/stall */
+    }
+}

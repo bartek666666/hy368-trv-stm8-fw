@@ -1,0 +1,138 @@
+/* uart_tuya.c — Tuya MCU serial (55 AA, 9600 8N1): parser RX, dispatch komend/DP, TX.
+ * Format ramki: 55 AA | wersja | komenda | len(hi,lo) | dane[] | suma.
+ */
+#include "stm8l052.h"
+#include "config.h"
+#include "cfg.h"
+#include "motor.h"
+#include "ntc.h"
+#include "battery.h"
+#include "thermostat.h"
+#include "uart_tuya.h"
+
+#define RXBUF 48
+#define TXBUF 48
+
+static volatile uint8_t rxb[RXBUF];
+static volatile uint8_t rxh=0, rxt=0;        /* pierścień */
+static uint8_t frame[RXBUF];
+static uint8_t flen=0;
+static uint8_t report_req=0;
+
+/* --- komendy Tuya --- */
+#define CMD_HEARTBEAT 0x00
+#define CMD_PRODUCT   0x01
+#define CMD_WORKMODE  0x02
+#define CMD_STATUS    0x03
+#define CMD_DP_REPORT 0x07
+#define CMD_DP_SET    0x06
+
+void uart_init(void)
+{
+    USART_BRR2 = UART_BRR2; USART_BRR1 = UART_BRR1;
+    USART_CR2 = USART_CR2_TEN | USART_CR2_REN | USART_CR2_RIEN;
+}
+
+void uart_rx_isr(void) __interrupt(IRQ_USART1_RX)
+{
+    uint8_t c = USART_DR;
+    uint8_t nh = (uint8_t)(rxh+1); if (nh>=RXBUF) nh=0;
+    if (nh != rxt) { rxb[rxh] = c; rxh = nh; }   /* drop przy przepełnieniu */
+}
+
+static void tx_byte(uint8_t b){ while(!(USART_SR & USART_SR_TXE)); USART_DR = b; }
+
+static void send_frame(uint8_t cmd, const uint8_t *data, uint8_t len)
+{
+    uint8_t sum, i;
+    uint8_t hdr[6] = {0x55,0xAA,0x00,cmd,0x00,len};
+    sum=0;
+    for (i=0;i<6;i++){ tx_byte(hdr[i]); sum+=hdr[i]; }
+    for (i=0;i<len;i++){ tx_byte(data[i]); sum+=data[i]; }
+    tx_byte(sum);
+}
+
+/* zbuduj DP (bool/value) do bufora */
+static uint8_t put_dp_val(uint8_t *b, uint8_t dpid, uint8_t type, uint32_t val, uint8_t vlen)
+{
+    uint8_t i;
+    b[0]=dpid; b[1]=type; b[2]=0; b[3]=vlen;
+    for (i=0;i<vlen;i++) b[4+i] = (uint8_t)(val >> (8*(vlen-1-i)));
+    return 4+vlen;
+}
+
+static void report_all(void)
+{
+    uint8_t buf[TXBUF]; uint8_t n=0;
+    n += put_dp_val(buf+n, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)ntc_get_temp(), 4);
+    n += put_dp_val(buf+n, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_target(), 4);
+    n += put_dp_val(buf+n, DP_POSITION,   0x02, motor_get_percent(), 4);
+    n += put_dp_val(buf+n, DP_BATTERY,    0x02, battery_get_pct(), 4);
+    n += put_dp_val(buf+n, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
+    n += put_dp_val(buf+n, DP_FAULT,      0x04, (uint8_t)motor_get_fault(), 1);
+    send_frame(CMD_DP_REPORT, buf, n);
+}
+
+void uart_request_report(void){ report_req = 1; }
+
+/* obsługa pojedynczego DP przychodzącego (set) */
+static void handle_dp_set(const uint8_t *p, uint8_t len)
+{
+    uint8_t i=0;
+    while (i+4 <= len) {
+        uint8_t dpid=p[i], type=p[i+1], vlen=p[i+3];
+        const uint8_t *v=&p[i+4];
+        uint32_t val=0; uint8_t k;
+        for (k=0;k<vlen && k<4;k++) val=(val<<8)|v[k];
+        switch (dpid) {
+            case DP_POSITION:  thermostat_set_manual_pos((uint8_t)val); break; /* -> MANUAL */
+            case DP_TARGET:    thermostat_set_target((int16_t)val); break;      /* ×10 °C */
+            case DP_OFFSET:    thermostat_set_offset((int16_t)val); break;      /* korekta */
+            case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
+            case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
+            case DP_CALIBRATE: motor_calibrate(); break;
+            case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
+                               if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);
+                               cfg_save(); break;
+            default: break;
+        }
+        (void)type;
+        i += 4+vlen;
+    }
+    uart_request_report();
+}
+
+static void dispatch(void)
+{
+    uint8_t cmd = frame[3];
+    uint8_t len = frame[5];                 /* len_lo (ramki <256 B) */
+    const uint8_t *data = &frame[6];
+    switch (cmd) {
+        case CMD_HEARTBEAT: { uint8_t b=1; send_frame(CMD_HEARTBEAT,&b,1); } break;
+        case CMD_PRODUCT:   { static const uint8_t pid[]="trv_stm8"; send_frame(CMD_PRODUCT,pid,8);} break;
+        case CMD_WORKMODE:  send_frame(CMD_WORKMODE,0,0); break;
+        case CMD_DP_SET:    handle_dp_set(data,len); break;
+        default: break;
+    }
+}
+
+void uart_poll(void)
+{
+    /* złóż ramkę z pierścienia; nagłówek 55 AA, len w bajcie 5, suma na końcu */
+    while (rxt != rxh) {
+        uint8_t c = rxb[rxt]; rxt=(uint8_t)(rxt+1); if(rxt>=RXBUF) rxt=0;
+        if (flen==0 && c!=0x55) continue;
+        if (flen==1 && c!=0xAA) { flen=0; continue; }
+        if (flen < sizeof(frame)) frame[flen++]=c;
+        if (flen>=6) {
+            uint8_t total = 6 + frame[5] + 1;     /* nagłówek+dane+suma */
+            if (flen >= total) {
+                uint8_t sum=0,i;
+                for (i=0;i<total-1;i++) sum+=frame[i];
+                if (sum==frame[total-1]) dispatch();
+                flen=0;
+            }
+        }
+    }
+    if (report_req) { report_req=0; report_all(); }
+}

@@ -1,0 +1,44 @@
+/* buttons.c — 3 przyciski (PC0/1/3, pull-up => wciśnięty = 0), debounce + akcje.
+ * +/- zmieniają pozycję zaworu o 10%; MODE: długie = kalibracja, krótkie = raport.
+ */
+#include "stm8l052.h"
+#include "config.h"
+#include "motor.h"
+#include "uart_tuya.h"
+#include "buttons.h"
+
+static uint8_t prev = BTN_MASK;
+static uint8_t stable = BTN_MASK;
+static uint8_t cnt = 0;
+static uint16_t mode_held = 0;
+
+static void adjust(int8_t d)
+{
+    int16_t p = motor_get_percent() + d;
+    if (p < 0) p = 0; if (p > 100) p = 100;
+    motor_set_percent((uint8_t)p);
+    uart_request_report();
+}
+
+void buttons_poll(void)
+{
+    uint8_t cur = P_IDR(BTN_PORT) & BTN_MASK;    /* 1 = zwolniony */
+    if (cur == prev) { if (cnt < 3) cnt++; } else { cnt = 0; prev = cur; }
+    if (cnt == 3 && cur != stable) {
+        uint8_t changed = stable & ~cur;         /* bity nowo wciśnięte */
+        if (changed & BTN_PLUS)  adjust(+10);
+        if (changed & BTN_MINUS) adjust(-10);
+        if (changed & BTN_MODE)  mode_held = 1;  /* start pomiaru przytrzymania */
+        stable = cur;
+    }
+    /* obsługa przytrzymania MODE (poll co 20 ms) */
+    if (!(stable & BTN_MODE)) {                    /* MODE trzymany */
+        if (mode_held && ++mode_held > 75) {       /* ~1.5 s */
+            motor_calibrate();
+            mode_held = 0;
+        }
+    } else if (mode_held) {                         /* puszczony krótko */
+        uart_request_report();
+        mode_held = 0;
+    }
+}
