@@ -12,6 +12,7 @@
 #include "buttons.h"
 #include "faults.h"
 #include "power.h"
+#include "touch.h"
 #include "cfg.h"
 
 volatile uint32_t g_ms = 0;        /* licznik milisekund */
@@ -94,6 +95,7 @@ void main(void)
     thermostat_init();
     faults_init();
     power_init();
+    touch_init();
     tick_init();
     iwdg_init();
     enable_irq();

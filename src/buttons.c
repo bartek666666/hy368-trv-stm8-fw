@@ -1,11 +1,20 @@
-/* buttons.c — 3 przyciski (PC0/1/3, pull-up => wciśnięty = 0), debounce + akcje.
- * +/- zmieniają pozycję zaworu o 10%; MODE: długie = kalibracja, krótkie = raport.
+/* buttons.c — obsługa 3 przycisków: akcje +/- (±10%), MODE (długie=kalibracja),
+ * oba +/- ~3 s = parowanie Zigbee.
+ *
+ * ⚠️ KOREKTA 2026-11-27 (user + RE): PRZYCISKI SĄ POJEMNOŚCIOWE (capacitive touch),
+ * NIE mechaniczne! Stock czyta je metodą RC-oscillator + EXTI + liczniki (FUN_00e2b2:
+ * toggle elektrody + zliczanie przejść), srebrna siatka = elektrody. Poniższy odczyt
+ * GPIO pull-up (BTN_PORT/BTN_MASK) to PLACEHOLDER i NIE zadziała na touch.
+ * Do zrobienia: warstwa touch-sensing (RC/charge-time, baseline+próg+kalibracja dryfu;
+ * ST STMTouch dla STM8L lub odtworzenie metody stocku) wystawiająca ten sam interfejs
+ * (wciśnięcia +/-/MODE), albo rezygnacja z przycisków (sterowanie z HA — niewymagane).
  */
 #include "stm8l052.h"
 #include "config.h"
 #include "motor.h"
 #include "uart_tuya.h"
 #include "lcd.h"
+#include "touch.h"
 #include "buttons.h"
 
 static uint8_t prev = BTN_MASK;
@@ -24,7 +33,7 @@ static void adjust(int8_t d)
 
 void buttons_poll(void)
 {
-    uint8_t cur = P_IDR(BTN_PORT) & BTN_MASK;    /* 1 = zwolniony */
+    uint8_t cur = (uint8_t)(BTN_MASK & ~touch_scan());  /* touch: 1=wciśnięty -> cur 0=wciśnięty */
     if (cur == prev) { if (cnt < 3) cnt++; } else { cnt = 0; prev = cur; }
     if (cnt == 3 && cur != stable) {
         uint8_t changed = stable & ~cur;         /* bity nowo wciśnięte */
