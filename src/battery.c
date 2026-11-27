@@ -4,8 +4,9 @@
  * przemiatając progi wie, w którym przedziale jest VDD (~0,2 V rozdzielczości, dość dla
  * płaskiej krzywej LiFePO4). Bateria zasila kość przez diodę (~0,19 V): Vbat = VDD + spadek.
  *
- * ⚠️ DO WALIDACJI NA BATERII (VDD w zakresie progów): dokładny bit PVDOF i polaryzacja
- *    (PWR_CSR1_PVDOF). Na lekkim obciążeniu ST-Linka VDD>3,05 V => sweep nie przełącza flagi.
+ * POTWIERDZONE HW 2026-11-28 @VDD~2,9V: PVDOF=CSR1 bit6, =1 gdy VDD<próg; flaga
+ *    przeskoczyła między progiem 2,85 a 3,05 V (VDD~2,95) — zgodnie z miernikiem.
+ * Zostaje do dostrojenia: progi pvd_mv[] (wartości z RM0031, ±) i krzywa %/LiFePO4.
  */
 #include "stm8l052.h"
 #include "config.h"

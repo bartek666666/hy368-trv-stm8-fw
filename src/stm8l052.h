@@ -97,7 +97,8 @@
 #define PWR_CSR2 _SFR(0x50B3)   /* bit0=VREFINTF (ref gotowa, =1) */
 #define PWR_CSR1_PVDE   0x01
 #define PWR_CSR1_PLS_MASK 0x0E
-#define PWR_CSR1_PVDOF  0x40    /* // ? flaga komparatora — bit/polaryzacja DO WALIDACJI na baterii */
+#define PWR_CSR1_PVDOF  0x40    /* flaga: =1 gdy VDD < próg PLS (POTWIERDZONE HW 2026-11-28 @VDD~2.9V) */
+#define PWR_CSR1_PVDIF  0x20    /* flaga przerwania PVD (nieużywana) */
 
 /* ---- IWDG (independent watchdog) base 0x50E0 ---- */
 #define IWDG_KR  _SFR(0x50E0)
