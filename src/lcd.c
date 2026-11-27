@@ -7,6 +7,8 @@
 #include "ntc.h"
 #include "battery.h"
 #include "motor.h"
+#include "thermostat.h"
+#include "uart_tuya.h"
 #include "lcd.h"
 
 /* --- HT1621 komendy --- */
@@ -84,40 +86,39 @@ void lcd_init(void)
     ht_command(HT_LCD_ON);
 }
 
-/* render: temperatura (XX.X), ikona baterii, pozycja % lub kod błędu */
+/* render pod layout Moes ZTRV-368: 2 duże cyfry temperatury + .5 (pół stopnia)
+ * + °C + ikony (sieć / bateria / tryb-domek / okno / błąd).
+ * Adresy segmentów (ht_write_nibble) PLACEHOLDER — do zdjęcia empirycznie na szkle. */
 void lcd_render(void)
 {
     int16_t t = ntc_get_temp();          /* ×10 °C */
-    uint8_t neg = 0;
-    uint8_t d0,d1,d2;
-    uint8_t pct = motor_get_percent();
-    motor_fault_t f = motor_get_fault();
+    uint8_t neg = 0, whole, half, dt, du, icons;
 
     if (s_idle >= LCD_IDLE_TICKS) { lcd_off(); return; }   /* wygaszony — nie odświeżaj */
     s_idle++;
 
-    if (t<0){ neg=1; t=-t; }
-    d0 = (uint8_t)((t/100)%10);
-    d1 = (uint8_t)((t/10)%10);
-    d2 = (uint8_t)(t%10);
+    if (t < 0) { neg = 1; t = -t; }
+    half  = (uint8_t)((t % 10) >= 5);    /* pół stopnia -> ikona .5 */
+    whole = (uint8_t)(t / 10);
+    dt = (uint8_t)((whole / 10) % 10);   /* dziesiątki */
+    du = (uint8_t)(whole % 10);          /* jedności */
 
-    /* zapis do RAM HT1621 — adresy segmentów PLACEHOLDER */
-    ht_write_nibble(0, seg7[d0] & 0x0F);
-    ht_write_nibble(1, seg7[d0] >> 4);
-    ht_write_nibble(2, seg7[d1] & 0x0F);
-    ht_write_nibble(3, seg7[d1] >> 4);
-    ht_write_nibble(4, seg7[d2] & 0x0F);
-    ht_write_nibble(5, seg7[d2] >> 4);
+    /* dwie duże cyfry temperatury */
+    ht_write_nibble(0, seg7[dt] & 0x0F);
+    ht_write_nibble(1, seg7[dt] >> 4);
+    ht_write_nibble(2, seg7[du] & 0x0F);
+    ht_write_nibble(3, seg7[du] >> 4);
 
-    /* ikony: minus, bateria, błąd — bity w osobnych adresach (placeholder) */
-    {
-        uint8_t icons = 0;
-        if (neg) icons |= 0x01;
-        if (battery_get_pct() < 15) icons |= 0x02;      /* słaba bateria */
-        if (f != MF_OK) icons |= 0x04;                  /* znacznik błędu */
-        ht_write_nibble(6, icons);
-    }
-    /* pozycja % na drugim polu (placeholder) */
-    ht_write_nibble(7, (uint8_t)(pct/10) & 0x0F);
-    ht_write_nibble(8, (uint8_t)(pct%10) & 0x0F);
+    /* ikony (osobne adresy segmentów, placeholder) */
+    icons = 0;
+    if (neg)                                icons |= 0x01;  /* minus */
+    if (half)                               icons |= 0x02;  /* .5 */
+    if (battery_get_pct() < 15)             icons |= 0x04;  /* słaba bateria */
+    if (uart_net_joined())                  icons |= 0x08;  /* sieć Zigbee */
+    if (thermostat_get_mode() == MODE_AUTO) icons |= 0x10;  /* domek / auto */
+    if (motor_get_fault() != MF_OK)         icons |= 0x20;  /* błąd */
+    if (thermostat_window_open())           icons |= 0x40;  /* otwarte okno */
+    ht_write_nibble(4, icons & 0x0F);
+    ht_write_nibble(5, icons >> 4);
+    ht_write_nibble(6, 0x01);            /* °C — stały segment (placeholder) */
 }
