@@ -100,6 +100,7 @@
 /* ---- numery przerwań (IRQ = idx_wektora - 2, z RE tablicy @0x8000) ---- */
 #define IRQ_TIM4_UPD 25
 #define IRQ_USART1_RX 28
+#define IRQ_WAKE_IN   8   /* ? EXTI linii WAKE_IN — zależny od portu/pinu, dobrać z RM0031 */
 
 /* ---- intrinsics ---- */
 #define enable_irq()  __asm__("rim")

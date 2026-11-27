@@ -35,6 +35,13 @@
 /* ---- NTC na ADC ---- */
 #define ADC_CH_NTC 1      /* ? kanał z RE do potwierdzenia */
 
+/* ---- Linie wake modułu Zigbee (config TYZS5: oba aktywne NISKIM, lv:0) ---- */
+/* Numery GPIO STM8 do ustalenia z RE/schematu (// ?) — wolne piny GPIOB */
+#define WAKE_OUT_PORT GPIOB   /* ? MCU->moduł (odpowiada soc pin4) */
+#define WAKE_OUT_PIN  0x80    /* ? PB7 */
+#define WAKE_IN_PORT  GPIOB   /* ? moduł->MCU (odpowiada mcu pin5, EXTI) */
+#define WAKE_IN_PIN   0x40    /* ? PB6 */
+
 /* ---- UART (moduł Zigbee Tuya) ---- */
 #define UART_BAUD 9600u
 /* BRR @16MHz: 16e6/9600 = 1666 = 0x0682 -> BRR1=0x68, BRR2=0x02 */

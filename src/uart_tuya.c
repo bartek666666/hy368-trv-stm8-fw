@@ -8,6 +8,7 @@
 #include "ntc.h"
 #include "battery.h"
 #include "thermostat.h"
+#include "power.h"
 #include "uart_tuya.h"
 
 #define RXBUF 48
@@ -46,6 +47,7 @@ static void send_frame(uint8_t cmd, const uint8_t *data, uint8_t len)
 {
     uint8_t sum, i;
     uint8_t hdr[6] = {0x55,0xAA,0x00,cmd,0x00,len};
+    power_wake_module();                     /* obudź moduł Zigbee przed transmisją */
     sum=0;
     for (i=0;i<6;i++){ tx_byte(hdr[i]); sum+=hdr[i]; }
     for (i=0;i<len;i++){ tx_byte(data[i]); sum+=data[i]; }

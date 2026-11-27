@@ -11,6 +11,7 @@
 #include "uart_tuya.h"
 #include "buttons.h"
 #include "faults.h"
+#include "power.h"
 #include "cfg.h"
 
 volatile uint32_t g_ms = 0;        /* licznik milisekund */
@@ -92,6 +93,7 @@ void main(void)
     motor_init();
     thermostat_init();
     faults_init();
+    power_init();
     tick_init();
     iwdg_init();
     enable_irq();
@@ -108,5 +110,6 @@ void main(void)
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  lcd_render();
         motor_service();                       /* nadzór ruchu/pozycji/stall */
+        if (!motor_is_busy()) power_idle();     /* uśpij CPU gdy zawór nie jedzie */
     }
 }
