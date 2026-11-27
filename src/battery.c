@@ -1,23 +1,43 @@
-/* battery.c — VDD = VREFINT_mV * 4095 / ADC(VREFINT); VREFINT = ADC1_IN8 (kanał 8).
- * Bateria zasila kość przez diodę (~0,19 V spadku, HW 2026-11-27) => Vbat = VDD + spadek.
- * ⚠️ Stock NIE mierzy baterii przez ADC — to funkcja WŁASNA. Odczyt VREFINT na HW bywał
- *    niestabilny przy za krótkim sample-time; `adc_read_vrefint` używa teraz max SMTP+DMAOFF,
- *    ale CAŁY ten pomiar wymaga jeszcze WALIDACJI NA SPRZĘCIE (probe3).
+/* battery.c — pomiar baterii przez PVD (programowalny detektor napięcia), JAK STOCK.
+ * Stock NIE używa ADC do baterii (RE: FUN_00d2ae/efb5 to tylko temperatura, ch3).
+ * Zamiast tego ustawia próg komparatora PVD (PWR_CSR1 PLS[3:1]) i czyta flagę PVDOF —
+ * przemiatając progi wie, w którym przedziale jest VDD (~0,2 V rozdzielczości, dość dla
+ * płaskiej krzywej LiFePO4). Bateria zasila kość przez diodę (~0,19 V): Vbat = VDD + spadek.
+ *
+ * ⚠️ DO WALIDACJI NA BATERII (VDD w zakresie progów): dokładny bit PVDOF i polaryzacja
+ *    (PWR_CSR1_PVDOF). Na lekkim obciążeniu ST-Linka VDD>3,05 V => sweep nie przełącza flagi.
  */
 #include "stm8l052.h"
 #include "config.h"
-#include "ntc.h"      /* adc_read_vrefint() współdzielony z NTC */
 #include "battery.h"
+
+/* Progi PVD (STM8L15x/05x, zbocze narastające, z RM0031 — orientacyjnie) [mV] */
+static const uint16_t pvd_mv[7] = { 1850, 2050, 2260, 2450, 2650, 2850, 3050 };
 
 static uint16_t s_mv = 3200;
 
+/* true gdy VDD < próg PLS=lvl (zał.: PVDOF=1 poniżej progu — DO WALIDACJI) */
+static uint8_t pvd_below(uint8_t lvl)
+{
+    uint16_t t;
+    PWR_CSR1 = (uint8_t)((PWR_CSR1 & ~PWR_CSR1_PLS_MASK) | (uint8_t)(lvl << 1) | PWR_CSR1_PVDE);
+    for (t = 0; t < 8000; t++) nop();      /* rozruch komparatora */
+    return (PWR_CSR1 & PWR_CSR1_PVDOF) ? 1 : 0;
+}
+
 void battery_sample(void)
 {
-    uint16_t raw = adc_read_vrefint();           /* kanał 8 = VREFINT */
-    uint16_t vdd;
-    if (raw == 0) raw = 1;
-    vdd = (uint16_t)(((uint32_t)VREFINT_MV * 4095u) / raw);  /* napięcie na pinie VDD */
-    s_mv = vdd + BAT_DIODE_DROP_MV;              /* napięcie baterii (VDD + spadek diody) */
+    uint8_t lvl;
+    uint16_t vdd = 3100;                    /* domyślnie: powyżej najwyższego progu */
+    for (lvl = 0; lvl < 7; lvl++) {
+        if (pvd_below(lvl)) {               /* pierwszy próg, poniżej którego jest VDD */
+            vdd = (lvl == 0) ? (uint16_t)(pvd_mv[0] - 100)
+                             : (uint16_t)((pvd_mv[lvl-1] + pvd_mv[lvl]) / 2);
+            break;
+        }
+    }
+    PWR_CSR1 &= (uint8_t)~PWR_CSR1_PVDE;    /* wyłącz PVD (oszczędność) */
+    s_mv = vdd + BAT_DIODE_DROP_MV;         /* napięcie baterii = VDD + spadek diody */
 }
 
 uint16_t battery_get_mv(void) { return s_mv; }
