@@ -109,6 +109,15 @@ uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
 motor_fault_t motor_get_fault(void){ return s_fault; }
 void motor_clear_fault(void){ s_fault = MF_OK; if (s_state==ST_ERR) s_state=ST_IDLE; }
 
+/* limit czasu fazy ruchu: znany skok + 2 s marginesu (chroni silnik przed długim
+   napieraniem, gdyby detekcja stall zawiodła); 12 s fallback przy 1. kalibracji */
+static uint16_t move_timeout_ms(void)
+{
+    if (g_cfg.valve_max_ms >= MIN_STROKE_MS && g_cfg.valve_max_ms <= 60000)
+        return (uint16_t)(g_cfg.valve_max_ms + 2000);
+    return 12000;
+}
+
 /* ---- nadzór z pętli głównej ---- */
 void motor_service(void)
 {
@@ -121,7 +130,7 @@ void motor_service(void)
 
     case ST_CAL_CLOSE:   /* jedź do zera aż stall = pełne zamknięcie */
         if (stalled) { s_pos_ms = 0; start_move(ST_CAL_OPEN); }
-        else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
     case ST_CAL_OPEN:    /* jedź do oporu = pełne otwarcie, zapisz max (z sanity-check) */
         if (stalled) {
@@ -132,11 +141,11 @@ void motor_service(void)
             } else {                                   /* stall za wcześnie = fałszywy (opór/osad) */
                 s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR;
             }
-        } else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        } else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
     case ST_HOME:        /* dojazd do zamknięcia -> pozycja referencyjna 0 */
         if (stalled) { s_pos_ms = 0; enter_brake(); }
-        else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
 
     case ST_OPEN:
