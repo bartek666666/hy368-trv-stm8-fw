@@ -15,12 +15,14 @@
 
 #define DEAD_X10  2      /* martwa strefa ±0.2 °C */
 #define MOVE_MIN  5      /* min. zmiana pozycji wyzwalająca ruch [%] */
+#define SILENCE_LIMIT 1800  /* [s] cisza HA -> failsafe (MANUAL->AUTO); ~30 min */
 
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
 static int16_t s_offset  = 0;     /* korekta z HA (do zewn. czujnika) */
 static uint8_t s_pband   = 20;    /* pasmo proporcjonalne ×10 °C (domyślnie 2.0) */
 static uint8_t s_last_pos = 0;
+static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
 
 void thermostat_init(void)
 {
@@ -41,12 +43,17 @@ void thermostat_set_manual_pos(uint8_t pct) { s_mode = MODE_MANUAL_POS; motor_se
 void thermostat_set_pband(uint8_t pb_x10)   { if (pb_x10>=5 && pb_x10<=60){ s_pband=pb_x10; g_cfg.pband_x10=pb_x10; } }
 int16_t thermostat_get_target(void)         { return s_target; }
 tmode_t thermostat_get_mode(void)           { return s_mode; }
+void    thermostat_notify_rx(void)          { s_silence = 0; }  /* HA żyje — reset failsafe */
 
 void thermostat_task(void)
 {
     int16_t eff, err, pos, d;
 
-    if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana osobno */
+    /* failsafe: brak komend z HA przez SILENCE_LIMIT -> wróć do własnej regulacji */
+    if (s_silence < 60000) s_silence++;
+    if (s_silence > SILENCE_LIMIT && s_mode == MODE_MANUAL_POS) s_mode = MODE_AUTO;
+
+    if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana przez HA/BT */
 
     eff = ntc_get_temp() + s_offset;      /* temperatura efektywna (×10) */
     err = s_target - eff;                 /* >0 = za zimno */

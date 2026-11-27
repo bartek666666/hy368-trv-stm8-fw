@@ -105,6 +105,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
 static void dispatch(void)
 {
     uint8_t cmd = frame[3];
+    thermostat_notify_rx();                 /* ramka z HA = komunikacja żyje (reset failsafe) */
     uint8_t len = frame[5];                 /* len_lo (ramki <256 B) */
     const uint8_t *data = &frame[6];
     switch (cmd) {

@@ -35,9 +35,11 @@ const definition = {
             .withSetpoint('current_heating_setpoint', 5, 35, 0.5, ea.STATE_SET)
             .withSystemMode(['auto', 'manual'], ea.STATE_SET,
                 'auto = termostat (reguluje sam); manual = sterowanie % otwarcia'),
-        e.numeric('position', ea.STATE_SET)
+        // nazwa 'valve_opening_degree' -> Better Thermostat rozpoznaje to jako TRV ze
+        // sterowaniem zaworem (tryb "Direct Valve Based") i pisze tu wyliczony % (TPI/MPC).
+        e.numeric('valve_opening_degree', ea.STATE_SET)
             .withUnit('%').withValueMin(0).withValueMax(100)
-            .withDescription('Otwarcie zaworu (działa w trybie manual / awaryjnie)'),
+            .withDescription('Pozycja zaworu 0-100% (główny kanał dla Better Thermostat Direct Valve Based)'),
         e.numeric('local_temperature_calibration', ea.STATE_SET)
             .withUnit('°C').withValueMin(-9).withValueMax(9).withValueStep(0.1)
             .withDescription('Korekta temperatury (offset do czujnika zewnętrznego z HA)'),
@@ -58,7 +60,7 @@ const definition = {
     meta: {
         // [dpid, 'property', valueConverter] — zgodne z uart_tuya.h
         tuyaDatapoints: [
-            [1, 'position', tuya.valueConverter.raw],                      // DP_POSITION %
+            [1, 'valve_opening_degree', tuya.valueConverter.raw],          // DP_POSITION % (BT Direct Valve)
             [2, 'local_temperature', tuya.valueConverter.divideBy10],      // DP_LOCAL_TEMP ×10
             [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10],// DP_TARGET ×10
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %
