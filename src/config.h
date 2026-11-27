@@ -43,6 +43,13 @@
  * (CR2 SMTP1=7 dla kanałów zwykłych, CR3 SMTP2=7 dla wewn.) — stock używa SMTP1=7 */
 #define ADC_SMTP1_MAX 0x07
 #define ADC_SMTP2_MAX 0xE0
+#define ADC_CR2_NTC   0x87   /* config CR2 stocku dla NTC: bit7 + SMTP1=7 (z RE klastra ch3) */
+/* Indeks tablicy NTC (ntc_table.h, ze stocku) -> temperatura ×10 [°C]:
+ *   temp_x10 = indeks * NTC_STEP_X10 + NTC_BASE_X10
+ * Krok 0,5 °C (standard Tuya TRV). BASE zakotwiczony: HW pokój ~21 °C = indeks ~47.
+ * ⚠️ do potwierdzenia termometrem (1 punkt wystarczy do korekty BASE). */
+#define NTC_STEP_X10  5
+#define NTC_BASE_X10  (-25)   /* indeks 0 = -2,5 °C; indeks 47 = 21,0 °C */
 
 /* ---- Linie wake modułu Zigbee (config TYZS5: oba aktywne NISKIM, lv:0) ---- */
 /* Numery GPIO STM8 do ustalenia z RE/schematu (// ?) — wolne piny GPIOB */

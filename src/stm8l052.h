@@ -75,6 +75,7 @@
 #define ADC_TRIGR4 _SFR(0x5351)
 #define ADC_CR1_ADON  0x01
 #define ADC_CR1_START 0x02     /* STM8L: START konwersji (NIE 2×ADON!) — potwierdzone RE/HW 2026-11-27 */
+#define ADC_CR1_RES10 0x20     /* bit RES: rozdzielczość 10-bit (jak stock; 524≈2083/4 @HW) */
 #define ADC_SR_EOC    0x01
 #define ADC_SQR1_DMAOFF 0x80   /* DMAOFF — wymagany do odczytu DR przez polling (HW 2026-11-27) */
 /* UWAGA: VREFINT to ADC1_IN8 = kanał 8 (datasheet), czytany jak zwykły kanał (SQR3 bit0)
