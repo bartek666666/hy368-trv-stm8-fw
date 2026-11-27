@@ -33,7 +33,16 @@
 #define BTN_MASK   (BTN_PLUS|BTN_MINUS|BTN_MODE)
 
 /* ---- NTC na ADC ---- */
-#define ADC_CH_NTC 1      /* ? kanał z RE do potwierdzenia */
+#define ADC_CH_NTC 3      /* Z RE stocku 2026-11-27 (FUN_00d2ae: jedyny kanał ADC -> LUT temp @0xCD1C).
+                           * KOREKTA: wcześniejsze "ch6" było artefaktem — skanowałem przy
+                           * NIEZASILANYM dzielniku NTC. Do potwierdzenia na HW z podanym PE7. */
+/* Zasilanie dzielnika NTC: PE7 wysoki tylko na czas pomiaru (stock f298 ON / f2f3 OFF) */
+#define NTC_PWR_PORT  GPIOE
+#define NTC_PWR_PIN   0x80   /* PE7 */
+/* ADC: wymagane DMAOFF (SQR1|0x80), START=CR1|0x02 (nie 2×ADON!), MAX sample-time
+ * (CR2 SMTP1=7 dla kanałów zwykłych, CR3 SMTP2=7 dla wewn.) — stock używa SMTP1=7 */
+#define ADC_SMTP1_MAX 0x07
+#define ADC_SMTP2_MAX 0xE0
 
 /* ---- Linie wake modułu Zigbee (config TYZS5: oba aktywne NISKIM, lv:0) ---- */
 /* Numery GPIO STM8 do ustalenia z RE/schematu (// ?) — wolne piny GPIOB */
@@ -60,8 +69,9 @@
 #define LCD_IDLE_TICKS      120    /* wygaszenie LCD po bezczynności (×250 ms = 30 s) */
 #define STARTUP_CD            5    /* [s] odliczanie na LCD po zasilaniu przed auto-kalibracją */
 #define HA_SILENCE_MS      1800000u /* 30 min bez Zigbee -> failsafe */
-#define BAT_LOW_MV         2600    /* próg słabej baterii (LiFePO4) */
+#define BAT_LOW_MV         2600    /* próg słabej baterii (LiFePO4), na napięciu baterii */
 #define BAT_CRIT_MV        2400
+#define BAT_DIODE_DROP_MV  190     /* spadek dioda bateria->VDD (HW: 3,11 bat vs 2,92 VDD) — DO WERYFIKACJI */
 
 /* ---- Napięcie referencyjne wewnętrzne (VREFINT) ---- */
 #define VREFINT_MV 1224u  /* typ.; kalibrowane fabrycznie, do odczytu z opcji */

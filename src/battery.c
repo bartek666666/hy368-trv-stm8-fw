@@ -1,19 +1,23 @@
-/* battery.c — VDD = VREFINT_mV * 4096 / ADC(VREFINT).
- * Głowica zasilana wprost z baterii (bez regulatora) => VDD = napięcie baterii.
+/* battery.c — VDD = VREFINT_mV * 4095 / ADC(VREFINT); VREFINT = ADC1_IN8 (kanał 8).
+ * Bateria zasila kość przez diodę (~0,19 V spadku, HW 2026-11-27) => Vbat = VDD + spadek.
+ * ⚠️ Stock NIE mierzy baterii przez ADC — to funkcja WŁASNA. Odczyt VREFINT na HW bywał
+ *    niestabilny przy za krótkim sample-time; `adc_read_vrefint` używa teraz max SMTP+DMAOFF,
+ *    ale CAŁY ten pomiar wymaga jeszcze WALIDACJI NA SPRZĘCIE (probe3).
  */
 #include "stm8l052.h"
 #include "config.h"
-#include "ntc.h"      /* adc_read_channel() współdzielony z NTC */
+#include "ntc.h"      /* adc_read_vrefint() współdzielony z NTC */
 #include "battery.h"
 
 static uint16_t s_mv = 3200;
 
 void battery_sample(void)
 {
-    uint16_t raw = adc_read_vrefint();
+    uint16_t raw = adc_read_vrefint();           /* kanał 8 = VREFINT */
+    uint16_t vdd;
     if (raw == 0) raw = 1;
-    /* VDD = Vrefint_nominal * 4096 / raw */
-    s_mv = (uint16_t)(((uint32_t)VREFINT_MV * 4096u) / raw);
+    vdd = (uint16_t)(((uint32_t)VREFINT_MV * 4095u) / raw);  /* napięcie na pinie VDD */
+    s_mv = vdd + BAT_DIODE_DROP_MV;              /* napięcie baterii (VDD + spadek diody) */
 }
 
 uint16_t battery_get_mv(void) { return s_mv; }

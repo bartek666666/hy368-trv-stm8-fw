@@ -8,3 +8,6 @@ build/
 *.asm
 *.cdb
 *.lk
+*.bin
+*.rst
+*.adb

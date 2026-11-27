@@ -1,12 +1,15 @@
-/* ntc.c — ADC NTC, lookup ADC->temp, mediana z 7 próbek.
- * Tablica skrócona/interpolowana (stock: 150×16b); wartości PLACEHOLDER do kalibracji.
+/* ntc.c — ADC NTC + lookup ADC->temp + mediana 7.
+ * Sekwencja ADC z RE stocku (FUN_00d2ae, 2026-11-27, weryfikacja sprzętowa):
+ *  - kanał NTC = ADC ch3 (ADC_CH_NTC), dzielnik zasilany z PE7 TYLKO na czas pomiaru
+ *  - DMAOFF (SQR1|0x80), START = CR1|0x02 (NIE 2×ADON — to był błąd stylu STM8S!)
+ *  - MAX sample-time (CR2 SMTP1=7, CR3 SMTP2=7) — NTC wysokoimpedancyjny, inaczej przesłuch
+ * LUT nadal placeholder — do kalibracji termometrem wzorcowym (z PE7 i max SMTP!).
  */
 #include "stm8l052.h"
 #include "config.h"
 #include "ntc.h"
 
-/* Tablica NTC: para (próg ADC malejąco, temp ×10). Interpolacja liniowa między punktami.
- * PLACEHOLDER — do wyznaczenia z rzeczywistego dzielnika NTC. ~24 punkty co ~2.5°C. */
+/* Tablica NTC: para (próg ADC malejąco, temp ×10). PLACEHOLDER do kalibracji. */
 static const int16_t ntc_lut[][2] = {
     {3700,-200},{3550,-150},{3380,-100},{3180,-50},{2960,0},{2720,50},
     {2470,100},{2210,150},{1960,200},{1710,250},{1480,300},{1260,350},
@@ -17,34 +20,44 @@ static const int16_t ntc_lut[][2] = {
 
 static int16_t s_temp = 200;   /* 20.0 °C */
 
+static void ntc_power(uint8_t on)
+{
+    if (on) P_ODR(NTC_PWR_PORT) |= NTC_PWR_PIN;
+    else    P_ODR(NTC_PWR_PORT) &= ~NTC_PWR_PIN;
+}
+
 void adc_init(void)
 {
-    ADC_CR1 |= ADC_CR1_ADON;   /* włącz ADC */
-    ADC_CR1 |= ADC_CR1_ADON;   /* 2× (wyjście z power-down) */
+    /* PE7 wyjście push-pull, stan niski (dzielnik NTC domyślnie bez zasilania) */
+    P_DDR(NTC_PWR_PORT) |= NTC_PWR_PIN;
+    P_CR1(NTC_PWR_PORT) |= NTC_PWR_PIN;
+    P_ODR(NTC_PWR_PORT) &= ~NTC_PWR_PIN;
+
+    ADC_CR2 = ADC_SMTP1_MAX;   /* SMTP1=7 — kanały zwykłe (NTC ch3) */
+    ADC_CR3 = ADC_SMTP2_MAX;   /* SMTP2=7 — kanały wewnętrzne (VREFINT ch8) */
+    ADC_CR1 = ADC_CR1_ADON;    /* power-on */
+    { uint16_t t; for (t = 0; t < 400; t++) nop(); }   /* tSTAB */
 }
 
-static uint16_t adc_convert(void)
+/* Odczyt dowolnego kanału ADC (0-27). DMAOFF + START + poll EOC. */
+static uint16_t adc_read(uint8_t ch)
 {
-    uint8_t hi, lo;
-    ADC_CR1 |= ADC_CR1_ADON;              /* start konwersji */
-    while (!(ADC_SR & ADC_SR_EOC)) ;      /* czekaj EOC */
-    lo = ADC_DRL; hi = ADC_DRH;
-    return (((uint16_t)hi << 8) | lo) & 0x0FFF;
+    uint16_t t;
+    ADC_SQR1 = 0x80;                       /* DMAOFF, kanały 24-27 wyczyszczone */
+    ADC_SQR2 = 0; ADC_SQR3 = 0; ADC_SQR4 = 0; ADC_TRIGR1 = 0;
+    if (ch < 8)        ADC_SQR4 = (uint8_t)(1u << ch);
+    else if (ch < 16)  ADC_SQR3 = (uint8_t)(1u << (ch - 8));
+    else if (ch < 24)  ADC_SQR2 = (uint8_t)(1u << (ch - 16));
+    else               ADC_SQR1 = 0x80 | (uint8_t)(1u << (ch - 24));
+    for (t = 0; t < 2000; t++) nop();      /* settle (rozładuj przesłuch poprz. kanału) */
+    ADC_CR1 = ADC_CR1_ADON | ADC_CR1_START;/* 0x03: start konwersji */
+    for (t = 0; t < 12000 && !(ADC_SR & ADC_SR_EOC); t++) ;
+    return (uint16_t)(((uint16_t)ADC_DRH << 8) | ADC_DRL) & 0x0FFF;
 }
 
-uint16_t adc_read_channel(uint8_t ch)     /* kanał zewnętrzny 0-7 */
-{
-    ADC_SQR1 = 0; ADC_SQR2 = 0; ADC_SQR3 = 0;
-    ADC_SQR4 = (uint8_t)(1u << (ch & 7));
-    return adc_convert();
-}
+uint16_t adc_read_channel(uint8_t ch) { return adc_read(ch); }
 
-uint16_t adc_read_vrefint(void)           /* wewnętrzna referencja */
-{
-    ADC_SQR2 = 0; ADC_SQR3 = 0; ADC_SQR4 = 0;
-    ADC_SQR1 = ADC_SQR1_VREFINT;          /* // ? bit VREFINT do weryfikacji RM0031 */
-    return adc_convert();
-}
+uint16_t adc_read_vrefint(void) { return adc_read(8); }  /* VREFINT = ADC1_IN8 (datasheet) */
 
 static int16_t lut_to_temp(uint16_t adc)
 {
@@ -72,7 +85,10 @@ static uint16_t med7(uint16_t *a)
 void ntc_sample(void)
 {
     uint16_t s[7]; uint8_t i;
-    for (i = 0; i < 7; i++) s[i] = adc_read_channel(ADC_CH_NTC);
+    ntc_power(1);                                    /* PE7 wysoki: zasil dzielnik NTC */
+    { uint16_t t; for (t = 0; t < 4000; t++) nop(); }/* ustabilizuj dzielnik */
+    for (i = 0; i < 7; i++) s[i] = adc_read(ADC_CH_NTC);
+    ntc_power(0);                                    /* wyłącz zasilanie dzielnika */
     s_temp = lut_to_temp(med7(s));
 }
 

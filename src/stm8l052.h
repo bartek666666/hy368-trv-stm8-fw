@@ -73,9 +73,12 @@
 #define ADC_SQR4 _SFR(0x534D)   /* kanały 0-7   */
 #define ADC_TRIGR1 _SFR(0x534E)
 #define ADC_TRIGR4 _SFR(0x5351)
-#define ADC_CR1_ADON 0x01
-#define ADC_SR_EOC   0x01
-#define ADC_SQR1_VREFINT 0x20  /* bit włączający kanał VREFINT w SQR1 — // ? do weryfikacji RM0031 */
+#define ADC_CR1_ADON  0x01
+#define ADC_CR1_START 0x02     /* STM8L: START konwersji (NIE 2×ADON!) — potwierdzone RE/HW 2026-11-27 */
+#define ADC_SR_EOC    0x01
+#define ADC_SQR1_DMAOFF 0x80   /* DMAOFF — wymagany do odczytu DR przez polling (HW 2026-11-27) */
+/* UWAGA: VREFINT to ADC1_IN8 = kanał 8 (datasheet), czytany jak zwykły kanał (SQR3 bit0)
+ * z max sample-time. Bit 0x20 w SQR1 NIE jest VREFINT (mylny trop ze stocku). */
 
 /* ---- TIM4 (8-bit basic timer, tick systemowy) base 0x52E0 (RM0031) ---- */
 #define TIM4_CR1  _SFR(0x52E0)
