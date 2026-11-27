@@ -21,12 +21,17 @@ static uint8_t flen=0;
 static uint8_t report_req=0;
 
 /* --- komendy Tuya --- */
-#define CMD_HEARTBEAT 0x00
-#define CMD_PRODUCT   0x01
-#define CMD_WORKMODE  0x02
-#define CMD_STATUS    0x03
-#define CMD_DP_REPORT 0x07
-#define CMD_DP_SET    0x06
+#define CMD_HEARTBEAT   0x00  /* moduł->MCU co ~15 s; MCU odpowiada (0x00 po restarcie, potem 0x01) */
+#define CMD_PRODUCT     0x01  /* moduł pyta o product info; MCU zwraca JSON */
+#define CMD_WORKMODE    0x02  /* moduł pyta o tryb pracy; MCU zwraca puste (moduł sam zarządza siecią) */
+#define CMD_NET_STATUS  0x03  /* moduł->MCU: stan sieci Zigbee */
+#define CMD_DP_SET      0x06  /* moduł->MCU: ustaw DP */
+#define CMD_DP_REPORT   0x07  /* MCU->moduł: raport DP */
+#define CMD_QUERY_STATE 0x08  /* moduł->MCU: podaj wszystkie DP */
+#define CMD_TIME        0x1C  /* czas — ignorujemy (FW bezczasowy) */
+
+static uint8_t s_first_hb = 1;   /* pierwszy heartbeat po restarcie */
+static uint8_t s_net_joined = 0; /* sieć Zigbee dołączona (z CMD_NET_STATUS) */
 
 void uart_init(void)
 {
@@ -104,18 +109,39 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
     uart_request_report();
 }
 
+/* product info w formacie Tuya: {"p":"<product key>","v":"<wersja MCU>","m":0} */
+static const char PRODUCT_JSON[] = "{\"p\":\"trvstm8diy000000\",\"v\":\"1.0.0\",\"m\":0}";
+
 static void dispatch(void)
 {
     uint8_t cmd = frame[3];
-    thermostat_notify_rx();                 /* ramka z HA = komunikacja żyje (reset failsafe) */
     uint8_t len = frame[5];                 /* len_lo (ramki <256 B) */
     const uint8_t *data = &frame[6];
+    thermostat_notify_rx();                 /* ramka z modułu = komunikacja żyje (reset failsafe) */
     switch (cmd) {
-        case CMD_HEARTBEAT: { uint8_t b=1; send_frame(CMD_HEARTBEAT,&b,1); } break;
-        case CMD_PRODUCT:   { static const uint8_t pid[]="trv_stm8"; send_frame(CMD_PRODUCT,pid,8);} break;
-        case CMD_WORKMODE:  send_frame(CMD_WORKMODE,0,0); break;
-        case CMD_DP_SET:    handle_dp_set(data,len); break;
-        default: break;
+        case CMD_HEARTBEAT:                 /* odpowiedz: 0x00 po restarcie, potem 0x01 */
+            { uint8_t b = s_first_hb ? 0 : 1; s_first_hb = 0; send_frame(CMD_HEARTBEAT,&b,1); }
+            break;
+        case CMD_PRODUCT:                   /* zwróć JSON product info */
+            send_frame(CMD_PRODUCT, (const uint8_t*)PRODUCT_JSON, sizeof(PRODUCT_JSON)-1);
+            break;
+        case CMD_WORKMODE:                  /* puste = moduł sam steruje wskaźnikami sieci */
+            send_frame(CMD_WORKMODE, 0, 0);
+            break;
+        case CMD_NET_STATUS:                /* przyjmij stan sieci (data[0]); połączony => HA żyje */
+            if (len >= 1) s_net_joined = (data[0] >= 0x03) ? 1 : 0;
+            send_frame(CMD_NET_STATUS, 0, 0);     /* ACK */
+            break;
+        case CMD_QUERY_STATE:               /* moduł prosi o wszystkie DP */
+            report_all();
+            break;
+        case CMD_DP_SET:                    /* ustaw DP (pozycja/target/offset/tryb/...) */
+            handle_dp_set(data, len);
+            break;
+        case CMD_TIME:                      /* czas — ignorujemy (bezczasowy); grzeczny ACK */
+            send_frame(CMD_TIME, 0, 0);
+            break;
+        default: break;                     /* nieznane komendy: milcz (nie blokuj) */
     }
 }
 

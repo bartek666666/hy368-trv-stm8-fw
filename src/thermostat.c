@@ -16,6 +16,7 @@
 #define DEAD_X10  2      /* martwa strefa ±0.2 °C */
 #define MOVE_MIN  5      /* min. zmiana pozycji wyzwalająca ruch [%] */
 #define SILENCE_LIMIT 1800  /* [s] cisza HA -> failsafe (MANUAL->AUTO); ~30 min */
+#define DESCALE_INTERVAL 604800UL  /* [s] odkamienianie: pełny skok zaworu raz na 7 dni */
 
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
@@ -23,6 +24,7 @@ static int16_t s_offset  = 0;     /* korekta z HA (do zewn. czujnika) */
 static uint8_t s_pband   = 20;    /* pasmo proporcjonalne ×10 °C (domyślnie 2.0) */
 static uint8_t s_last_pos = 0;
 static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
+static uint32_t s_descale = 0;    /* [s] licznik do odkamieniania */
 
 void thermostat_init(void)
 {
@@ -52,6 +54,10 @@ void thermostat_task(void)
     /* failsafe: brak komend z HA przez SILENCE_LIMIT -> wróć do własnej regulacji */
     if (s_silence < 60000) s_silence++;
     if (s_silence > SILENCE_LIMIT && s_mode == MODE_MANUAL_POS) s_mode = MODE_AUTO;
+
+    /* odkamienianie: co 7 dni pełny skok zaworu (gdy silnik wolny) — anti-calc + rekalibracja */
+    if (s_descale < DESCALE_INTERVAL) s_descale++;
+    else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(); }
 
     if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana przez HA/BT */
 
