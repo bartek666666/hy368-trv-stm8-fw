@@ -12,6 +12,7 @@ static uint8_t prev = BTN_MASK;
 static uint8_t stable = BTN_MASK;
 static uint8_t cnt = 0;
 static uint16_t mode_held = 0;
+static uint16_t s_pair_hold = 0;
 
 static void adjust(int8_t d)
 {
@@ -42,5 +43,12 @@ void buttons_poll(void)
     } else if (mode_held) {                         /* puszczony krótko */
         uart_request_report();
         mode_held = 0;
+    }
+
+    /* oba +/- przytrzymane ~3 s -> ponowne parowanie Zigbee (re-join) */
+    if ((stable & (BTN_PLUS | BTN_MINUS)) == 0) {   /* oba wciśnięte (aktywne niskie) */
+        if (s_pair_hold < 200 && ++s_pair_hold == 150) { lcd_activity(); uart_request_pairing(); }
+    } else {
+        s_pair_hold = 0;
     }
 }

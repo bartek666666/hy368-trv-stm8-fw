@@ -18,10 +18,14 @@
 #define DP_PBAND     11   /* set pasmo proporcjonalne regulatora (×10 °C, 5..60) */
 #define DP_WINDOW    12   /* report: wykryto otwarte okno (zawór zamknięty) */
 #define DP_WINDOW_EN 13   /* set: włącz/wyłącz detekcję otwartego okna */
+#define DP_PAIRING   14   /* set: wyzwól ponowne parowanie Zigbee (re-join) */
+#define DP_NET       15   /* report: stan sieci (0=brak, 1=dołączony) */
 
 void uart_init(void);
 void uart_poll(void);
 void uart_rx_isr(void) __interrupt(IRQ_USART1_RX);
 void uart_request_report(void);   /* zaznacz do wysłania raport DP */
+void uart_request_pairing(void);  /* każ modułowi wejść w tryb parowania (re-join) */
+uint8_t uart_net_joined(void);    /* 1 = moduł zgłasza dołączenie do sieci */
 
 #endif

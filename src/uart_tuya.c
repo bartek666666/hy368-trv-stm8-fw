@@ -25,6 +25,7 @@ static uint8_t report_req=0;
 #define CMD_PRODUCT     0x01  /* moduł pyta o product info; MCU zwraca JSON */
 #define CMD_WORKMODE    0x02  /* moduł pyta o tryb pracy; MCU zwraca puste (moduł sam zarządza siecią) */
 #define CMD_NET_STATUS  0x03  /* moduł->MCU: stan sieci Zigbee */
+#define CMD_NET_RESET   0x04  /* MCU->moduł: reset sieci / wejdź w parowanie (// ? do weryfikacji na module) */
 #define CMD_DP_SET      0x06  /* moduł->MCU: ustaw DP */
 #define CMD_DP_REPORT   0x07  /* MCU->moduł: raport DP */
 #define CMD_QUERY_STATE 0x08  /* moduł->MCU: podaj wszystkie DP */
@@ -77,11 +78,14 @@ static void report_all(void)
     n += put_dp_val(buf+n, DP_BATTERY,    0x02, battery_get_pct(), 4);
     n += put_dp_val(buf+n, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
     n += put_dp_val(buf+n, DP_WINDOW,     0x01, thermostat_window_open(), 1);
+    n += put_dp_val(buf+n, DP_NET,        0x01, s_net_joined, 1);
     n += put_dp_val(buf+n, DP_FAULT,      0x04, (uint8_t)motor_get_fault(), 1);
     send_frame(CMD_DP_REPORT, buf, n);
 }
 
 void uart_request_report(void){ report_req = 1; }
+void uart_request_pairing(void){ send_frame(CMD_NET_RESET, 0, 0); } /* moduł wchodzi w re-join */
+uint8_t uart_net_joined(void){ return s_net_joined; }
 
 /* obsługa pojedynczego DP przychodzącego (set) */
 static void handle_dp_set(const uint8_t *p, uint8_t len)
@@ -99,6 +103,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
             case DP_WINDOW_EN: thermostat_set_window_enable((uint8_t)val); break;
+            case DP_PAIRING:   uart_request_pairing(); break;
             case DP_CALIBRATE: motor_calibrate(); break;
             case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
                                if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);

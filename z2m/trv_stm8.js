@@ -57,6 +57,10 @@ const definition = {
             .withDescription('Wykryto otwarte okno (zawór zamknięty) — detekcja po spadku temp'),
         e.binary('window_detection_enable', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Lokalna detekcja otwartego okna (bez czujnika)'),
+        e.binary('network', ea.STATE, 'ON', 'OFF')
+            .withDescription('Stan sieci Zigbee (dołączony)'),
+        e.binary('pairing', ea.STATE_SET, 'ON', 'OFF')
+            .withDescription('Wyzwól ponowne parowanie Zigbee (re-join)'),
         e.battery(),
         e.numeric('battery_mv', ea.STATE).withUnit('mV')
             .withDescription('Napięcie baterii (diagnostyka, VREFINT)'),
@@ -79,6 +83,8 @@ const definition = {
             [11, 'proportional_band', tuya.valueConverter.divideBy10],    // DP_PBAND ×10
             [12, 'window_detection', tuya.valueConverter.raw],           // DP_WINDOW (report)
             [13, 'window_detection_enable', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_WINDOW_EN
+            [14, 'pairing', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})],  // DP_PAIRING
+            [15, 'network', tuya.valueConverter.raw],                           // DP_NET (report)
         ],
     },
 };
