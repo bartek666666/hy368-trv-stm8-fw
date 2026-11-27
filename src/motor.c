@@ -123,11 +123,15 @@ void motor_service(void)
         if (stalled) { s_pos_ms = 0; start_move(ST_CAL_OPEN); }
         else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
-    case ST_CAL_OPEN:    /* jedź do oporu = pełne otwarcie, zapisz max */
+    case ST_CAL_OPEN:    /* jedź do oporu = pełne otwarcie, zapisz max (z sanity-check) */
         if (stalled) {
-            g_cfg.valve_max_ms = s_pos_ms;
-            extern void cfg_save(void); cfg_save();
-            enter_brake();
+            if (s_pos_ms >= MIN_STROKE_MS) {          /* realny skok -> zapisz kalibrację */
+                g_cfg.valve_max_ms = s_pos_ms;
+                cfg_save();
+                enter_brake();
+            } else {                                   /* stall za wcześnie = fałszywy (opór/osad) */
+                s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR;
+            }
         } else if (s_run_ms > 12000) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
     case ST_HOME:        /* dojazd do zamknięcia -> pozycja referencyjna 0 */

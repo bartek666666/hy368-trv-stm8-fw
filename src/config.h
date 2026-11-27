@@ -56,6 +56,8 @@
 #define STALL_THRESH_DEF     50    /* próg (jednostka zależna od czujnika) */
 #define MOTOR_PWM_PERIOD      90   /* ~0x5a ticków — z RE */
 #define CAL_RETRY_MAX         3    /* ponowienia przy błędzie ruchu */
+#define MIN_STROKE_MS      1000    /* min. sensowny skok [ms]; krótszy = fałszywy stall */
+#define LCD_IDLE_TICKS      120    /* wygaszenie LCD po bezczynności (×250 ms = 30 s) */
 #define HA_SILENCE_MS      1800000u /* 30 min bez Zigbee -> failsafe */
 #define BAT_LOW_MV         2600    /* próg słabej baterii (LiFePO4) */
 #define BAT_CRIT_MV        2400

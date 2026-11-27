@@ -11,9 +11,13 @@
 
 /* --- HT1621 komendy --- */
 #define HT_SYS_EN  0x01
+#define HT_LCD_OFF 0x02
 #define HT_LCD_ON  0x03
 #define HT_BIAS13  0x29   /* 1/3 bias, 4 commons */
 #define HT_RC256K  0x18
+
+static uint8_t  s_lcd_on = 1;
+static uint16_t s_idle   = 0;   /* ticki render od ostatniej aktywności */
 
 static void clk_pulse(void){ P_ODR(LCD_PORT)&=~LCD_CLK; nop(); P_ODR(LCD_PORT)|=LCD_CLK; }
 static void send_bits_lsb(uint8_t v, uint8_t n)
@@ -56,6 +60,10 @@ static const uint8_t seg7[10] = {
     0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F
 };
 
+void lcd_on(void)  { if (!s_lcd_on) { ht_command(HT_LCD_ON);  s_lcd_on = 1; } }
+void lcd_off(void) { if ( s_lcd_on) { ht_command(HT_LCD_OFF); s_lcd_on = 0; } }
+void lcd_activity(void) { s_idle = 0; lcd_on(); }   /* dotknięcie przycisku -> wybudź LCD */
+
 void lcd_init(void)
 {
     P_ODR(LCD_PORT)|=LCD_CS;
@@ -73,6 +81,9 @@ void lcd_render(void)
     uint8_t d0,d1,d2;
     uint8_t pct = motor_get_percent();
     motor_fault_t f = motor_get_fault();
+
+    if (s_idle >= LCD_IDLE_TICKS) { lcd_off(); return; }   /* wygaszony — nie odświeżaj */
+    s_idle++;
 
     if (t<0){ neg=1; t=-t; }
     d0 = (uint8_t)((t/100)%10);

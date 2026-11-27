@@ -5,6 +5,7 @@
 #include "config.h"
 #include "motor.h"
 #include "uart_tuya.h"
+#include "lcd.h"
 #include "buttons.h"
 
 static uint8_t prev = BTN_MASK;
@@ -26,6 +27,7 @@ void buttons_poll(void)
     if (cur == prev) { if (cnt < 3) cnt++; } else { cnt = 0; prev = cur; }
     if (cnt == 3 && cur != stable) {
         uint8_t changed = stable & ~cur;         /* bity nowo wciśnięte */
+        if (changed) lcd_activity();             /* wybudź wyświetlacz */
         if (changed & BTN_PLUS)  adjust(+10);
         if (changed & BTN_MINUS) adjust(-10);
         if (changed & BTN_MODE)  mode_held = 1;  /* start pomiaru przytrzymania */
