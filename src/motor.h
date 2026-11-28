@@ -12,10 +12,18 @@ void    motor_fast_tick(void);     /* z ISR 0,1 ms: PWM mostka + próbkowanie st
 void    motor_service(void);       /* z pętli: przejścia stanów, retry */
 void    motor_set_percent(uint8_t pct);  /* cel otwarcia 0..100 */
 uint8_t motor_get_percent(void);
-void    motor_calibrate(void);     /* rekalibracja skoku w locie */
+void    motor_calibrate(uint8_t src);   /* src: CAL_SRC_* (diagnostyka, czytane przez SWIM) */     /* rekalibracja skoku w locie */
 uint8_t motor_is_busy(void);
 uint8_t motor_cal_phase(void);   /* 0 = brak kalibracji, 1 = otwieranie, 2 = zamykanie ("Ad 1/2") */
 motor_fault_t motor_get_fault(void);
 void    motor_clear_fault(void);
+
+/* źródło kalibracji — g_cal_src (ostatnie) i g_cal_cnt (liczba) w RAM, odczyt przez SWIM */
+#define CAL_SRC_BOOT    1   /* autostart bez kalibracji w EEPROM */
+#define CAL_SRC_MENU_AD 2   /* menu „Ad” */
+#define CAL_SRC_RESET   3   /* menu „A” (reset fabryczny) */
+#define CAL_SRC_DP      4   /* DP_CALIBRATE z Zigbee/HA */
+#define CAL_SRC_DESCALE 5   /* odkamienianie */
+extern volatile uint8_t g_cal_src, g_cal_cnt;
 
 #endif

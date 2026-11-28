@@ -110,10 +110,10 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
             case DP_WINDOW_EN: thermostat_set_window_enable((uint8_t)val); break;
-            case DP_PAIRING:   uart_request_pairing(); break;
+            case DP_PAIRING:   if (val) uart_request_pairing(); break;   /* tylko „ON” */
             case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
             case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
-            case DP_CALIBRATE: motor_calibrate(); break;
+            case DP_CALIBRATE: if (val) motor_calibrate(CAL_SRC_DP); break;   /* tylko „ON” (0 = nic) */
             case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
                                if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);
                                cfg_save(); break;

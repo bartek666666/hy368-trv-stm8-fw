@@ -98,7 +98,7 @@ void thermostat_task(void)
     /* odkamienianie: co g_cfg.descale_d dni pełny skok zaworu (gdy silnik wolny) — anti-calc + rekalibracja */
     if (!g_cfg.descale_d) s_descale = 0;
     else if (s_descale < (uint32_t)g_cfg.descale_d * 86400UL) s_descale++;
-    else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(); }
+    else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(CAL_SRC_DESCALE); }
 
     /* BOOST: zawór otwarty do końca czasu (nadrzędny nad oknem i trybem) */
     if (s_boost) { if (--s_boost == 0) { s_boost = 1; thermostat_boost(0); } return; }

@@ -140,9 +140,9 @@ static void menu_event(uint8_t ev)
         if (s_item == M_RESET && s_rst == 0) {                 /* reset fabryczny + rekalibracja */
             cfg_defaults(); cfg_save();
             thermostat_set_target((int16_t)g_cfg.last_setpoint * 5);
-            motor_calibrate(); menu_exit(); return;
+            motor_calibrate(CAL_SRC_RESET); menu_exit(); return;
         }
-        if (s_item == M_CAL  && s_act) { motor_calibrate();      menu_exit(); return; }
+        if (s_item == M_CAL  && s_act) { motor_calibrate(CAL_SRC_MENU_AD); menu_exit(); return; }
         if (s_item == M_PAIR && s_act) { uart_request_pairing(); menu_exit(); return; }
         if (++s_item >= M_N) { menu_exit(); return; }
         s_act = 0; s_rst = 88;
