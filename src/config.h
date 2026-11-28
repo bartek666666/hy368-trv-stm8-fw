@@ -27,6 +27,7 @@
 #define LCD_EN_PORT GPIOA
 #define LCD_EN_PIN  0x10  /* PA4 = enable płytki LCD (HIGH=ON); bez niego LCD ciemny */
 #define LCD_BRIGHT  7     /* 0..7 -> komenda 0x88|n (OFW domyślnie 1..8 z tablicy @0xF27E) */
+#define LCD_FLIP    0     /* 1 = obrót 180° (głowica do góry nogami): font B + zamiana cyfr, jak OFW */
 
 /* ---- Przyciski — 3 szt., CYFROWE, aktywne NISKIM z wewn. pull-upem ----
  * RE stocku (f29f = IDR&maska; init: input pull-up + IRQ, tryb 0x60; akcja po puszczeniu)
