@@ -24,7 +24,7 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -74,6 +74,7 @@ static void menu_render(void)
                   else { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); }
                   break;
     case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
+    case M_LCD:   lcd_glyph(2, G_L); lcd_digit(1, g_cfg.lcd_always); break;          /* stałe podświetlenie */
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
     case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
@@ -123,6 +124,7 @@ static void menu_adj(int8_t d)
     case M_BOOST: v = (int8_t)(g_cfg.boost_10s + d * 10); if (v >= 10 && v <= 90) g_cfg.boost_10s = (uint8_t)v; break;
     case M_DESC:  v = (int8_t)(g_cfg.descale_d + d); if (v >= 0 && v <= 14) g_cfg.descale_d = (uint8_t)v; break;
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
+    case M_LCD:   g_cfg.lcd_always ^= 1; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
     case M_PAIR:  s_act ^= 1; break;
@@ -215,12 +217,17 @@ void ui_task(void)
         s_state = (motor_get_fault() != MF_OK) ? S_SETPT : S_OFF;
     }
 
-    if (s_state == S_OFF) { if (lcd_is_on()) go_off(); return; }
+    if (s_state == S_OFF) {
+        if (!g_cfg.lcd_always) { if (lcd_is_on()) go_off(); return; }
+        s_state = S_SETPT;                                       /* stałe podświetlenie: nastawa zamiast OFF */
+    }
     if (++s_idle >= UI_IDLE_T) {
         if (s_state == S_MENU) menu_exit();
-        go_off();
-        return;
+        if (!g_cfg.lcd_always) { go_off(); return; }
+        if (s_dirty) { cfg_save(); s_dirty = 0; }
+        s_idle = 0; s_state = S_SETPT;
     }
+    lcd_on();                                                    /* bez efektu, gdy już włączony */
     render();
 }
 

@@ -21,6 +21,7 @@ typedef struct {
     uint8_t  descale_d;     /* 8: odkamienianie co N dni (1..14), 0 = wyłączone */
     uint8_t  flip;          /* 9: obrót ekranu 180° (0/1) */
     uint8_t  key_lock;      /* blokada klawiatury (stan trwały) */
+    uint8_t  lcd_always;    /* L: ekran stale włączony (0/1) — diagnostyka, zużywa baterię */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 

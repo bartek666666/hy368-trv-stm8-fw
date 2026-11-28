@@ -3,7 +3,7 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x54Eu   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC 0x54Fu   /* zmieniany przy zmianie układu cfg_t */
 cfg_t g_cfg;
 
 static uint8_t cfg_crc(const cfg_t *c)
@@ -32,6 +32,7 @@ void cfg_defaults(void)
     g_cfg.descale_d = 7;                   /* pełny skok zaworu raz w tygodniu */
     g_cfg.flip = 0;
     g_cfg.key_lock = 0;
+    g_cfg.lcd_always = 0;
     g_cfg.crc = cfg_crc(&g_cfg);
 }
 
@@ -46,6 +47,7 @@ static void cfg_sanitize(void)
     if (g_cfg.boost_10s < 10 || g_cfg.boost_10s > 90) g_cfg.boost_10s = 30;
     if (g_cfg.descale_d > 14) g_cfg.descale_d = 7;
     if (g_cfg.flip > 1) g_cfg.flip = 0;
+    if (g_cfg.lcd_always > 1) g_cfg.lcd_always = 0;
     if (g_cfg.key_lock > 1) g_cfg.key_lock = 0;
 }
 
