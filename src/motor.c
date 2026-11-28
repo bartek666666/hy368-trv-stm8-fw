@@ -8,6 +8,8 @@
 #include "battery.h"
 #include "motor.h"
 
+#define CAL_POS_REF 60000u   /* pozycja nadawana na krańcu otwarcia w kalibracji; zamykanie liczy w dół */
+
 typedef enum { ST_IDLE, ST_OPEN, ST_CLOSE, ST_CAL_CLOSE, ST_CAL_OPEN, ST_HOME, ST_BRAKE, ST_ERR } mstate_t;
 
 static volatile mstate_t s_state = ST_IDLE;
@@ -90,7 +92,9 @@ void motor_set_percent(uint8_t pct)
     s_target_ms = (uint16_t)(((uint32_t)pct * g_cfg.valve_max_ms) / 100u);
 }
 
-void motor_calibrate(void){ s_retry = 0; start_move(ST_CAL_CLOSE); }
+/* kalibracja jak stock: najpierw do pełnego OTWARCIA (krańc/stall), potem do pełnego
+ * ZAMKNIĘCIA — czas drugiej fazy = skok zaworu. Kończy zamknięty (pozycja 0). */
+void motor_calibrate(void){ s_retry = 0; start_move(ST_CAL_OPEN); }
 
 /* auto-start po resecie — bez ingerencji użytkownika (naprawia bolączkę stocku).
  * Mamy kalibrację w EEPROM -> szybki homing (dojazd do zamknięcia = pozycja 0).
@@ -99,7 +103,7 @@ void motor_autostart(void)
 {
     if (g_cfg.valve_max_ms >= 1000 && g_cfg.valve_max_ms <= 60000)
         start_move(ST_HOME);
-    else { s_retry = 0; start_move(ST_CAL_CLOSE); }
+    else { s_retry = 0; start_move(ST_CAL_OPEN); }
 }
 
 uint8_t motor_get_percent(void)
@@ -130,14 +134,16 @@ void motor_service(void)
         if (s_brake_ms == 0) { bridge_coast(); motor_en(0); s_state = ST_IDLE; }
         break;
 
-    case ST_CAL_CLOSE:   /* jedź do zera aż stall = pełne zamknięcie */
-        if (stalled) { s_pos_ms = 0; start_move(ST_CAL_OPEN); }
+    case ST_CAL_OPEN:    /* faza 1: do oporu = pełne otwarcie (pozycja nieistotna) */
+        if (stalled) { s_pos_ms = CAL_POS_REF; start_move(ST_CAL_CLOSE); }
         else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
-    case ST_CAL_OPEN:    /* jedź do oporu = pełne otwarcie, zapisz max (z sanity-check) */
+    case ST_CAL_CLOSE:   /* faza 2: do oporu = pełne zamknięcie; czas jazdy = skok (sanity-check) */
         if (stalled) {
-            if (s_pos_ms >= MIN_STROKE_MS) {          /* realny skok -> zapisz kalibrację */
-                g_cfg.valve_max_ms = s_pos_ms;
+            uint16_t stroke = (uint16_t)(CAL_POS_REF - s_pos_ms);
+            s_pos_ms = 0;                              /* zamknięty = pozycja referencyjna 0 */
+            if (stroke >= MIN_STROKE_MS) {             /* realny skok -> zapisz kalibrację */
+                g_cfg.valve_max_ms = stroke;
                 cfg_save();
                 enter_brake();
             } else {                                   /* stall za wcześnie = fałszywy (opór/osad) */

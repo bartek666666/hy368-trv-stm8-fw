@@ -17,7 +17,7 @@ static uint8_t cfg_crc(const cfg_t *c)
 static void cfg_defaults(void)
 {
     g_cfg.magic = CFG_MAGIC;
-    g_cfg.valve_max_ms = 6000;             /* typowy pełny skok, nadpisze kalibracja */
+    g_cfg.valve_max_ms = 0;                /* 0 = nieskalibrowany -> autostart robi pełną kalibrację */
     g_cfg.stall_thresh = STALL_THRESH_DEF;
     g_cfg.stall_debounce = STALL_DEBOUNCE_DEF;
     g_cfg.last_setpoint = 40;              /* 20.0 °C ×2 */
