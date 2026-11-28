@@ -57,14 +57,12 @@ void motor_tick(void)
         s_state != ST_CAL_OPEN && s_state != ST_CAL_CLOSE) return;
 
     s_run_ms++;
-    /* PWM: faza aktywna część okresu, coast resztę */
-    if (++s_pwm >= MOTOR_PWM_PERIOD) s_pwm = 0;
-    if (s_pwm < (MOTOR_PWM_PERIOD * 3 / 4)) {
-        if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) bridge_open_phase();
-        else bridge_close_phase();
-    } else {
-        bridge_coast();
-    }
+    /* jazda ciągłą fazą (bez PWM). Stock robi PWM 90 ticków przy ticku ~0,1 ms (okres ~9 ms);
+     * przy naszym ticku 1 ms to dawało 90 ms (67 ms jazdy / 23 ms przerwy) — silnik stawał
+     * w przerwie, każdy cykl = nowy prąd rozruchowy => fałszywy stall => E1 (HW 2026-11-28).
+     * DC zweryfikowane probe7: swobodny bieg PC2=0, napieranie na kraniec PC2=1. */
+    if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) bridge_open_phase();
+    else bridge_close_phase();
 
     /* pozycja */
     if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) { if (s_pos_ms < 65000) s_pos_ms++; }
@@ -73,7 +71,8 @@ void motor_tick(void)
     /* stall (po blanku rozruchu) */
     if (s_run_ms > inrush_blank_ms()) {
         if (P_IDR(STALL_PORT) & STALL_PIN) {
-            if (++s_stall_cnt >= g_cfg.stall_debounce) s_stall_cnt = 0xFF; /* flaga stall */
+            if (s_stall_cnt != 0xFF && ++s_stall_cnt >= g_cfg.stall_debounce)
+                s_stall_cnt = 0xFF;                         /* flaga stall (zatrzaśnięta) */
         } else {
             s_stall_cnt = 0;
         }

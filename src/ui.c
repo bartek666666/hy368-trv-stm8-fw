@@ -54,6 +54,7 @@ static uint8_t show_error(void)
 static void menu_render(void)
 {
     lcd_icon(IC_SET);
+    lcd_icon(IC_MINUS); lcd_icon(IC_PLUS); lcd_icon(IC_HOME);      /* podpisy pól (zmiana / dalej) */
     switch (s_item) {
     case M_CORR:  lcd_digit(2, 1);
                   if (g_cfg.temp_corr < 0) { lcd_glyph(0, G_MINUS); lcd_digit(1, (uint8_t)(-g_cfg.temp_corr)); }
