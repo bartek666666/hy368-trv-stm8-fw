@@ -19,11 +19,14 @@
 #define STALL_PORT GPIOC
 #define STALL_PIN  0x04   /* PC2 */
 
-/* ---- LCD HT1621 (3-wire na GPIOD, z RE) ---- */
+/* ---- LCD: zewn. sterownik rodziny TM16xx (3-wire na GPIOD) — RE OFW + HW 2026-11-28 ---- */
 #define LCD_PORT   GPIOD
-#define LCD_CLK    0x04   /* PD2 (z RE, latch na zboczu narast.) */
-#define LCD_DATA   0x08   /* PD3 (z RE, LSB-first) */
-#define LCD_CS     0x02   /* PD1 — ? do weryfikacji (strobe/CS) */
+#define LCD_CLK    0x04   /* PD2 — dane ważne na zboczu narastającym */
+#define LCD_DATA   0x08   /* PD3 — LSB-first */
+#define LCD_CS     0x02   /* PD1 — STB, niski na czas komendy */
+#define LCD_EN_PORT GPIOA
+#define LCD_EN_PIN  0x10  /* PA4 = enable płytki LCD (HIGH=ON); bez niego LCD ciemny */
+#define LCD_BRIGHT  7     /* 0..7 -> komenda 0x88|n (OFW domyślnie 1..8 z tablicy @0xF27E) */
 
 /* ---- Przyciski — 3 szt., CYFROWE, aktywne NISKIM z wewn. pull-upem ----
  * RE stocku (f29f = IDR&maska; init: input pull-up + IRQ, tryb 0x60; akcja po puszczeniu)

@@ -22,7 +22,9 @@ static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
 
 /* ---- warstwa mostka H (fazy z RE) ---- */
-static void bridge_coast(void){ P_ODR(MOT_PORT) &= ~(MOT_INMASK); }
+/* spoczynek = stan OFW (bf51): PE0=0 PE1=1 PE2=0 PE3=1 — wszystkie klucze wyłączone.
+ * (0000 włączało oba górne klucze = hamowanie do VDD, nie „coast”.) */
+static void bridge_coast(void){ P_ODR(MOT_PORT) = (uint8_t)((P_ODR(MOT_PORT) & ~MOT_INMASK) | MOT_IN1 | MOT_IN3); }
 static void bridge_brake(void){ P_ODR(MOT_PORT) |= MOT_INMASK; }      /* 1111 = zwarcie */
 static void bridge_open_phase(void){                                  /* PE0,1=1 PE2,3=0 */
     uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;

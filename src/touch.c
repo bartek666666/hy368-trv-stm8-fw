@@ -25,8 +25,9 @@ void touch_init(void)
     in_pullup(BTN_PLUS_PORT,  BTN_PLUS_PIN);
     in_pullup(BTN_MINUS_PORT, BTN_MINUS_PIN);
 
-    /* jak stock: PB6 i PC3 na stałe HIGH (cel nieznany — może enable płytki czołowej) */
-    P_DDR(GPIOB) |= 0x40; P_CR1(GPIOB) |= 0x40; P_ODR(GPIOB) |= 0x40;
+    /* jak OFW (stany KOŃCOWE bf51): PB6 = LOW, PC3 = HIGH (cel obu nieznany).
+     * Uwaga: tabela de6f daje PB6=HIGH, ale OFW zaraz kasuje go f2f3 → LOW. */
+    P_ODR(GPIOB) &= (uint8_t)~0x40; P_DDR(GPIOB) |= 0x40; P_CR1(GPIOB) |= 0x40;
     P_DDR(GPIOC) |= 0x08; P_CR1(GPIOC) |= 0x08; P_ODR(GPIOC) |= 0x08;
 }
 

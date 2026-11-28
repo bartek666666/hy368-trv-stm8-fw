@@ -1,4 +1,4 @@
-/* lcd.h — sterownik HT1621 (3-wire) + render (stub, do rozbudowy). */
+/* lcd.h — sterownik LCD (TM16xx 3-wire, enable PA4) + render (mapowanie segmentów do zrobienia). */
 #ifndef LCD_H
 #define LCD_H
 #include <stdint.h>
