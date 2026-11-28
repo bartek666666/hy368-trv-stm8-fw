@@ -110,7 +110,7 @@ void motor_set_percent(uint8_t pct)
 /* kalibracja jak stock: najpierw do pełnego OTWARCIA (krańc/stall), potem do pełnego
  * ZAMKNIĘCIA — czas drugiej fazy = skok zaworu. Kończy zamknięty (pozycja 0). */
 volatile uint8_t g_cal_src, g_cal_cnt;
-void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; s_retry = 0; start_move(ST_CAL_OPEN); }
+void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; start_move(ST_CAL_OPEN); }
 
 /* auto-start po resecie — bez ingerencji użytkownika (naprawia bolączkę stocku).
  * Mamy kalibrację w EEPROM -> szybki homing (dojazd do zamknięcia = pozycja 0).

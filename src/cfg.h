@@ -30,4 +30,7 @@ void cfg_load(void);        /* wczytaj z EEPROM lub ustaw domyślne */
 void cfg_save(void);        /* zapisz do EEPROM (odblokowanie DUKR) */
 void cfg_defaults(void);    /* ustawienia fabryczne (bez zapisu) */
 
+void diag_boot(void);          /* licznik startów + przyczyna resetu w EEPROM */
+void diag_cal(uint8_t src);     /* licznik + źródło kalibracji w EEPROM */
+
 #endif

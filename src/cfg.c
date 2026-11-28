@@ -79,3 +79,30 @@ void cfg_save(void)
     }
     FLASH_IAPSR &= ~0x08;   /* zablokuj ponownie (DUL) */
 }
+
+/* ---- diagnostyka w EEPROM za cfg_t (odczyt przez SWIM: 0x1040..0x1043) ----
+ * [0] liczba startów  [1] RST_SR ostatniego startu  [2] liczba kalibracji  [3] źródło ostatniej (CAL_SRC_*)
+ * Zapis tylko przy starcie i kalibracji — znikome zużycie EEPROM. */
+#define DIAG_BASE (EEPROM_BASE + 0x40u)
+static void diag_put(uint8_t off, uint8_t v)
+{
+    volatile uint8_t *e = (volatile uint8_t *)DIAG_BASE;
+    uint16_t t;
+    if (e[off] == v) return;
+    eeprom_unlock();
+    e[off] = v;
+    for (t = 0; t < 20000 && !(FLASH_IAPSR & 0x04); t++) ;
+    FLASH_IAPSR &= ~0x08;
+}
+void diag_boot(void)
+{
+    uint8_t rst = RST_SR;
+    RST_SR = 0x3F;
+    diag_put(0, (uint8_t)(((volatile uint8_t *)DIAG_BASE)[0] + 1));
+    diag_put(1, rst);
+}
+void diag_cal(uint8_t src)
+{
+    diag_put(2, (uint8_t)(((volatile uint8_t *)DIAG_BASE)[2] + 1));
+    diag_put(3, src);
+}

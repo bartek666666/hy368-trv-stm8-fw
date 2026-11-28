@@ -33,6 +33,7 @@
 #define FLASH_CR1   _SFR(0x5050)
 #define FLASH_CR2   _SFR(0x5051)
 #define FLASH_PUKR  _SFR(0x5052)
+#define RST_SR      _SFR(0x50B1)   /* przyczyna resetu: b0 POR, b1 IWDG, b2 ILLOP, b3 SWIM, b4 WWDG, b5 BOR; zapis 1 = kasuj */
 #define FLASH_DUKR  _SFR(0x5053)
 #define FLASH_IAPSR _SFR(0x5054)
 #define FLASH_PUKR_KEY1 0x56

@@ -98,6 +98,7 @@ void main(void)
     clock_init();
     gpio_init();
     cfg_load();                    /* kalibracja, progi stall z EEPROM */
+    diag_boot();                   /* licznik startów + przyczyna resetu (EEPROM 0x1040) */
     adc_init();
     uart_init();
     lcd_init();
