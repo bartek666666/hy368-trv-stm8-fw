@@ -57,7 +57,7 @@ void tim4_isr(void) __interrupt(IRQ_TIM4_UPD)
 {
     static uint8_t sub;
     TIM4_SR &= ~TIM4_SR_UIF;
-    motor_stall_sample();          /* co 0,1 ms */
+    motor_fast_tick();             /* co 0,1 ms: PWM mostka + stall */
     if (++sub >= 10) {             /* co 1 ms */
         sub = 0;
         g_ms++;

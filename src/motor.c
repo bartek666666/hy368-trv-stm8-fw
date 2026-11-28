@@ -18,7 +18,9 @@ static volatile uint16_t s_target_ms= 0;     /* docelowa pozycja w ms */
 static volatile uint16_t s_run_ms   = 0;     /* czas trwania bieżącego ruchu */
 static volatile uint8_t  s_stall_cnt= 0;
 static volatile uint8_t  s_brake_ms = 0;
-static volatile uint8_t  s_moving   = 0;     /* faza mostka aktywna (dla próbkowania stall) */
+static volatile uint8_t  s_moving   = 0;     /* 1 = mostek prowadzony przez motor_fast_tick() */
+static volatile uint8_t  s_dir_open = 0;     /* kierunek bieżącego ruchu (1 = otwieranie) */
+static volatile uint8_t  s_pwm_sub  = 0;     /* 0..99: pozycja w okresie PWM (×0,1 ms) */
 static uint8_t  s_blank_ms = 60;              /* blank rozruchu bieżącego ruchu */
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
@@ -31,23 +33,25 @@ static void bridge_coast(void){ P_ODR(MOT_PORT) = (uint8_t)((P_ODR(MOT_PORT) & ~
 static void bridge_brake(void){ P_ODR(MOT_PORT) |= MOT_INMASK; }      /* 1111 = zwarcie */
 /* kierunek POTWIERDZONY na HW 2026-11-28: PE0,1 wysuwa trzpień (= zamyka zawór),
  * PE2,3 chowa trzpień (= otwiera). Wcześniej było odwrotnie. */
-static void bridge_open_phase(void){                                  /* PE2,3=1 PE0,1=0: trzpień się chowa */
-    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
-    P_ODR(MOT_PORT) = v | MOT_IN2 | MOT_IN3;
-}
-static void bridge_close_phase(void){                                 /* PE0,1=1 PE2,3=0: trzpień się wysuwa */
-    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
-    P_ODR(MOT_PORT) = v | MOT_IN0 | MOT_IN1;
-}
+static void bridge_set(uint8_t pat){ P_ODR(MOT_PORT) = (uint8_t)((P_ODR(MOT_PORT) & ~MOT_INMASK) | pat); }
+/* Wzorce z OFW (FUN_00bd05, stany 3/4 i 7/8). Przerwa PWM = jedna gałąź rozłączona (01),
+ * druga dalej prowadzona; wtedy PC2 widzi napięcie indukowane silnika: kręci się -> PC2=0,
+ * zablokowany -> PC2=1. Przy ciągłej jeździe PC2 zawsze 0 (probe20/21, HW 2026-11-29). */
+#define PAT_OPEN_ON   (MOT_IN2 | MOT_IN3)             /* 0x0C: trzpień się chowa */
+#define PAT_OPEN_OFF  (MOT_IN1 | MOT_IN2 | MOT_IN3)   /* 0x0E: przerwa + próbka PC2 */
+#define PAT_CLOSE_ON  (MOT_IN0 | MOT_IN1)             /* 0x03: trzpień się wysuwa */
+#define PAT_CLOSE_OFF (MOT_IN0 | MOT_IN1 | MOT_IN3)   /* 0x0B: przerwa + próbka PC2 */
+#define PWM_PERIOD  100   /* ×0,1 ms = 10 ms (OFW: 100 ticków ~0,104 ms) */
+#define PWM_ON       90   /* 90% jazdy, ostatnie 10 ticków = przerwa z próbkowaniem */
 static void motor_en(uint8_t on){ if(on) P_ODR(MOT_PORT)|=MOT_EN; else P_ODR(MOT_PORT)&=~MOT_EN; }
 
 /* blank rozruchu: ignoruj stall przez N ms (prąd rozruchowy); dłużej przy słabej baterii */
 static uint8_t inrush_blank_ms(void)
 {
     uint16_t mv = battery_get_mv();
-    if (mv < 2600) return 120;   /* słaba bateria: dłuższy blank, mniej fałszywych stall */
-    if (mv < 2900) return 90;
-    return 60;
+    if (mv < 2600) return 150;   /* słaba bateria: dłuższy rozbieg, mniej fałszywych stall */
+    if (mv < 2900) return 120;
+    return 104;                  /* OFW: 1000 ticków pełnej fazy na rozbieg (stan 3/7) */
 }
 
 void motor_init(void){ bridge_coast(); motor_en(0); s_state = ST_IDLE; }
@@ -55,42 +59,45 @@ void motor_init(void){ bridge_coast(); motor_en(0); s_state = ST_IDLE; }
 /* ---- ISR 1 ms: faza mostka + pozycja + czas ---- */
 void motor_tick(void)
 {
-    if (s_state == ST_BRAKE) { s_moving = 0; if (s_brake_ms) s_brake_ms--; return; }
-    if (s_state != ST_OPEN && s_state != ST_CLOSE && s_state != ST_HOME &&
-        s_state != ST_CAL_OPEN && s_state != ST_CAL_CLOSE) { s_moving = 0; return; }
-    s_moving = 1;
+    if (s_state == ST_BRAKE || s_state == ST_ERR) { if (s_brake_ms) s_brake_ms--; return; }
+    if (!s_moving) return;
 
-    s_run_ms++;
-    /* jazda ciągłą fazą (bez PWM). Stock robi PWM 90 ticków przy ticku ~0,1 ms (okres ~9 ms);
-     * przy naszym ticku 1 ms to dawało 90 ms (67 ms jazdy / 23 ms przerwy) — silnik stawał
-     * w przerwie, każdy cykl = nowy prąd rozruchowy => fałszywy stall => E1 (HW 2026-11-28).
-     * DC zweryfikowane probe7: swobodny bieg PC2=0, napieranie na kraniec PC2=1. */
-    if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) bridge_open_phase();
-    else bridge_close_phase();
+    s_run_ms++;                    /* mostek prowadzi motor_fast_tick() (PWM 0,1 ms) */
 
     /* pozycja */
-    if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) { if (s_pos_ms < 65000) s_pos_ms++; }
+    if (s_dir_open) { if (s_pos_ms < 65000) s_pos_ms++; }
     else { if (s_pos_ms) s_pos_ms--; }
 }
 
-/* ---- ISR 0,1 ms: próbkowanie stall ----
- * Komparator na PC2 daje przy napieraniu krótkie impulsy (probe7: ~0,8% czasu w stanie
- * wysokim), więc próbka co 1 ms prawie ich nie łapała -> limit czasu -> E1 (HW 2026-11-28).
- * Stock próbkuje co ~0,1 ms i wymaga 9 próbek z rzędu. */
-void motor_stall_sample(void)
+/* ---- ISR 0,1 ms: PWM mostka + próbkowanie stall (schemat OFW FUN_00bd05) ----
+ * rozbieg s_blank_ms: pełna faza, bez próbkowania; potem okres 10 ms: 9 ms jazdy, 1 ms przerwy.
+ * W przerwie PC2=1 (brak napięcia indukowanego) 9 próbek z rzędu = stall. Licznik nie jest
+ * zerowany w fazie jazdy (jak OFW) — ciąg może przejść przez dwie przerwy. */
+void motor_fast_tick(void)
 {
-    if (!s_moving || s_run_ms <= s_blank_ms) return;
+    uint8_t on_pat, off_pat;
+    if (!s_moving) return;
+    if (s_dir_open) { on_pat = PAT_OPEN_ON;  off_pat = PAT_OPEN_OFF; }
+    else            { on_pat = PAT_CLOSE_ON; off_pat = PAT_CLOSE_OFF; }
+    if (s_run_ms < s_blank_ms) { bridge_set(on_pat); s_pwm_sub = 0; return; }
+    if (++s_pwm_sub >= PWM_PERIOD) s_pwm_sub = 0;
+    if (s_pwm_sub < PWM_ON) { bridge_set(on_pat); return; }
+    bridge_set(off_pat);
+    if (s_stall_cnt == 0xFF) return;
     if (P_IDR(STALL_PORT) & STALL_PIN) {
-        if (s_stall_cnt != 0xFF && ++s_stall_cnt >= g_cfg.stall_debounce)
-            s_stall_cnt = 0xFF;                         /* flaga stall (zatrzaśnięta) */
-    } else if (s_stall_cnt != 0xFF) {
+        if (++s_stall_cnt >= g_cfg.stall_debounce) s_stall_cnt = 0xFF;   /* flaga stall (zatrzaśnięta) */
+    } else {
         s_stall_cnt = 0;
     }
 }
 
-static void enter_brake(void){ bridge_brake(); s_brake_ms = 30; s_state = ST_BRAKE; }
+static void enter_brake(void){ s_moving = 0; bridge_brake(); s_brake_ms = 30; s_state = ST_BRAKE; }
 static void start_move(mstate_t st){
-    s_run_ms = 0; s_stall_cnt = 0; s_blank_ms = inrush_blank_ms(); motor_en(1); s_state = st;
+    s_moving = 0;                                   /* ISR nie rusza mostka w trakcie zmiany */
+    s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_ms = inrush_blank_ms();
+    s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN);
+    s_state = st; motor_en(1);
+    s_moving = 1;
 }
 
 void motor_set_percent(uint8_t pct)
@@ -141,6 +148,9 @@ void motor_service(void)
     switch (s_state) {
     case ST_BRAKE:
         if (s_brake_ms == 0) { bridge_coast(); motor_en(0); s_state = ST_IDLE; }
+        break;
+    case ST_ERR:         /* po błędzie: hamowanie 30 ms, potem spoczynek (nie trzymaj mostka) */
+        if (s_brake_ms == 0) { bridge_coast(); motor_en(0); }
         break;
 
     case ST_CAL_OPEN:    /* faza 1: do oporu = pełne otwarcie (pozycja nieistotna) */
