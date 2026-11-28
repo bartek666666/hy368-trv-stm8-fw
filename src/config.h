@@ -83,7 +83,7 @@
 #define TICK_HZ 1000u     /* 1 ms */
 
 /* ---- Parametry sterowania (domyślne, nadpisywalne z HA / EEPROM) ---- */
-#define STALL_DEBOUNCE_DEF   8     /* liczba kolejnych próbek stall (jak stock) */
+#define STALL_DEBOUNCE_DEF   9     /* kolejne próbki stall co 0,1 ms (≈0,9 ms, jak stock) */
 #define STALL_THRESH_DEF     50    /* próg (jednostka zależna od czujnika) */
 #define MOTOR_PWM_PERIOD      90   /* ~0x5a ticków — z RE */
 #define CAL_RETRY_MAX         3    /* ponowienia przy błędzie ruchu */

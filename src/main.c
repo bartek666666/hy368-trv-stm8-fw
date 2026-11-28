@@ -47,17 +47,22 @@ static void gpio_init(void)
 /* --------- TIM4: przerwanie co 1 ms --------- */
 static void tick_init(void)
 {
-    TIM4_PSCR = 7;                 /* 16 MHz / 128 = 125 kHz */
-    TIM4_ARR  = 125 - 1;           /* 125 kHz / 125 = 1 kHz = 1 ms */
+    TIM4_PSCR = 4;                 /* 16 MHz / 16 = 1 MHz */
+    TIM4_ARR  = 100 - 1;           /* 1 MHz / 100 = 10 kHz = 0,1 ms (próbkowanie stall jak stock) */
     TIM4_IER  = TIM4_IER_UIE;
     TIM4_CR1  = TIM4_CR1_CEN;
 }
 
 void tim4_isr(void) __interrupt(IRQ_TIM4_UPD)
 {
+    static uint8_t sub;
     TIM4_SR &= ~TIM4_SR_UIF;
-    g_ms++;
-    motor_tick();                  /* sterowanie silnikiem wymaga stałego taktu */
+    motor_stall_sample();          /* co 0,1 ms */
+    if (++sub >= 10) {             /* co 1 ms */
+        sub = 0;
+        g_ms++;
+        motor_tick();              /* sterowanie silnikiem wymaga stałego taktu */
+    }
 }
 
 /* --------- watchdog --------- */

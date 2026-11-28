@@ -210,7 +210,10 @@ void ui_task(void)
         lcd_show();
         return;
     }
-    if (s_cal) { s_cal = 0; s_state = S_OFF; }                  /* koniec kalibracji -> wygaś */
+    if (s_cal) {                                                 /* koniec kalibracji: OK -> wygaś, błąd -> E1 */
+        s_cal = 0; s_idle = 0;
+        s_state = (motor_get_fault() != MF_OK) ? S_SETPT : S_OFF;
+    }
 
     if (s_state == S_OFF) { if (lcd_is_on()) go_off(); return; }
     if (++s_idle >= UI_IDLE_T) {

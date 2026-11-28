@@ -16,9 +16,10 @@ static volatile mstate_t s_state = ST_IDLE;
 static volatile uint16_t s_pos_ms   = 0;     /* pozycja: czas od pełnego zamknięcia */
 static volatile uint16_t s_target_ms= 0;     /* docelowa pozycja w ms */
 static volatile uint16_t s_run_ms   = 0;     /* czas trwania bieżącego ruchu */
-static volatile uint8_t  s_pwm      = 0;     /* licznik PWM */
 static volatile uint8_t  s_stall_cnt= 0;
 static volatile uint8_t  s_brake_ms = 0;
+static volatile uint8_t  s_moving   = 0;     /* faza mostka aktywna (dla próbkowania stall) */
+static uint8_t  s_blank_ms = 60;              /* blank rozruchu bieżącego ruchu */
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
@@ -51,12 +52,13 @@ static uint8_t inrush_blank_ms(void)
 
 void motor_init(void){ bridge_coast(); motor_en(0); s_state = ST_IDLE; }
 
-/* ---- ISR 1 ms: PWM + stall + liczniki ---- */
+/* ---- ISR 1 ms: faza mostka + pozycja + czas ---- */
 void motor_tick(void)
 {
-    if (s_state == ST_BRAKE) { if (s_brake_ms) s_brake_ms--; return; }
+    if (s_state == ST_BRAKE) { s_moving = 0; if (s_brake_ms) s_brake_ms--; return; }
     if (s_state != ST_OPEN && s_state != ST_CLOSE && s_state != ST_HOME &&
-        s_state != ST_CAL_OPEN && s_state != ST_CAL_CLOSE) return;
+        s_state != ST_CAL_OPEN && s_state != ST_CAL_CLOSE) { s_moving = 0; return; }
+    s_moving = 1;
 
     s_run_ms++;
     /* jazda ciągłą fazą (bez PWM). Stock robi PWM 90 ticków przy ticku ~0,1 ms (okres ~9 ms);
@@ -69,21 +71,26 @@ void motor_tick(void)
     /* pozycja */
     if (s_state == ST_OPEN || s_state == ST_CAL_OPEN) { if (s_pos_ms < 65000) s_pos_ms++; }
     else { if (s_pos_ms) s_pos_ms--; }
+}
 
-    /* stall (po blanku rozruchu) */
-    if (s_run_ms > inrush_blank_ms()) {
-        if (P_IDR(STALL_PORT) & STALL_PIN) {
-            if (s_stall_cnt != 0xFF && ++s_stall_cnt >= g_cfg.stall_debounce)
-                s_stall_cnt = 0xFF;                         /* flaga stall (zatrzaśnięta) */
-        } else {
-            s_stall_cnt = 0;
-        }
+/* ---- ISR 0,1 ms: próbkowanie stall ----
+ * Komparator na PC2 daje przy napieraniu krótkie impulsy (probe7: ~0,8% czasu w stanie
+ * wysokim), więc próbka co 1 ms prawie ich nie łapała -> limit czasu -> E1 (HW 2026-11-28).
+ * Stock próbkuje co ~0,1 ms i wymaga 9 próbek z rzędu. */
+void motor_stall_sample(void)
+{
+    if (!s_moving || s_run_ms <= s_blank_ms) return;
+    if (P_IDR(STALL_PORT) & STALL_PIN) {
+        if (s_stall_cnt != 0xFF && ++s_stall_cnt >= g_cfg.stall_debounce)
+            s_stall_cnt = 0xFF;                         /* flaga stall (zatrzaśnięta) */
+    } else if (s_stall_cnt != 0xFF) {
+        s_stall_cnt = 0;
     }
 }
 
 static void enter_brake(void){ bridge_brake(); s_brake_ms = 30; s_state = ST_BRAKE; }
 static void start_move(mstate_t st){
-    s_run_ms = 0; s_stall_cnt = 0; s_pwm = 0; motor_en(1); s_state = st;
+    s_run_ms = 0; s_stall_cnt = 0; s_blank_ms = inrush_blank_ms(); motor_en(1); s_state = st;
 }
 
 void motor_set_percent(uint8_t pct)
@@ -112,7 +119,7 @@ uint8_t motor_get_percent(void)
     if (!g_cfg.valve_max_ms) return 0;
     return (uint8_t)(((uint32_t)s_pos_ms * 100u) / g_cfg.valve_max_ms);
 }
-uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : (s_state==ST_CAL_CLOSE ? 2 : 0); }
+uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : ((s_state==ST_CAL_CLOSE || s_state==ST_HOME) ? 2 : 0); }
 uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
 motor_fault_t motor_get_fault(void){ return s_fault; }
 void motor_clear_fault(void){ s_fault = MF_OK; if (s_state==ST_ERR) s_state=ST_IDLE; }
@@ -173,6 +180,7 @@ void motor_service(void)
         break;
 
     case ST_IDLE:
+        if (!g_cfg.valve_max_ms) break;          /* brak kalibracji = pozycja nieznana: stój */
         if (s_target_ms > s_pos_ms + 50) start_move(ST_OPEN);
         else if (s_target_ms + 50 < s_pos_ms) start_move(ST_CLOSE);
         break;

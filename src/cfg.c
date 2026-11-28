@@ -3,7 +3,7 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x54Du   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC 0x54Eu   /* zmieniany przy zmianie układu cfg_t */
 cfg_t g_cfg;
 
 static uint8_t cfg_crc(const cfg_t *c)

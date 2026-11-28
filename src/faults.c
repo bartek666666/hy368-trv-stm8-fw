@@ -7,6 +7,7 @@
 #include "battery.h"
 #include "uart_tuya.h"
 #include "ntc.h"
+#include "cfg.h"
 #include "faults.h"
 
 static motor_fault_t last_mf = MF_OK;
@@ -31,7 +32,7 @@ void faults_task(void)
     }
 
     /* auto-recovery: po błędzie silnika odczekaj i wyczyść, by spróbować ponownie */
-    if (mf != MF_OK) {
+    if (mf != MF_OK && g_cfg.valve_max_ms) {          /* bez kalibracji E1 zostaje do „Ad” */
         if (++recover_ms > 100) {                 /* 100 × 100 ms = 10 s */
             recover_ms = 0;
             motor_clear_fault();                  /* zdejmij blokadę, pętla spróbuje znów */
