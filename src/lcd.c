@@ -54,9 +54,9 @@ static const uint8_t lmap[7][7] = {
 #define IC_HALF     (3<<3|4)   /* małe .5 */
 #define IC_BATLOW   (3<<3|5)   /* niska bateria */
 #define IC_VALVE    (3<<3|6)   /* zawór */
-#define IC_HOME     (4<<3|1)   /* domek */
-#define IC_MINUS    (4<<3|2)   /* "-" */
-#define IC_PLUS     (4<<3|5)   /* "+" */
+#define IC_HOME     (4<<3|1)   /* domek — podpis pola dotykowego MODE */
+#define IC_MINUS    (4<<3|2)   /* "-" — podpis pola dotykowego */
+#define IC_PLUS     (4<<3|5)   /* "+" — podpis pola dotykowego */
 #define IC_ECO      (5<<3|0)   /* dwie okrągłe strzałki */
 #define IC_PLANE    (5<<3|1)   /* samolot */
 #define IC_H        (5<<3|2)   /* "h" */
@@ -171,7 +171,7 @@ void lcd_show_count(uint8_t n)
     s_idle = 0;
     for (i = 0; i < 7; i++) s_log[i] = 0;
     s_log[1] = digit(n);
-    icon(IC_SET);
+    icon(IC_SET); icon(IC_MINUS); icon(IC_PLUS); icon(IC_HOME);
     if (s_lcd_on) tm_flush(); else lcd_on();
 }
 
@@ -186,7 +186,7 @@ void lcd_render(void)
     if (!s_lcd_on) return;
 
     for (i = 0; i < 7; i++) s_log[i] = 0;
-    if (t < 0) { icon(IC_MINUS); t = -t; }
+    if (t < 0) t = -t;                                   /* brak wolnego znaku minus na szkle */
     whole = (uint8_t)(t / 10);
     if (whole > 99) whole = 99;
     if (whole >= 10) s_log[0] = digit(whole / 10);       /* bez zera wiodącego */
@@ -197,8 +197,8 @@ void lcd_render(void)
     if (battery_get_pct() < 15)                    icon(IC_BATLOW);
     if (uart_net_joined())                         icon(IC_NET);
     if (thermostat_window_open())                  icon(IC_WINDOW);
-    if (thermostat_get_mode() == MODE_AUTO)        icon(IC_HOME);
-    else                                           icon(IC_M);       /* ręczna pozycja z HA */
+    icon(IC_MINUS); icon(IC_PLUS); icon(IC_HOME);                    /* podpisy pól dotykowych */
+    if (thermostat_get_mode() == MODE_MANUAL_POS)  icon(IC_M);       /* ręczna pozycja z HA */
     if (motor_is_busy())                           icon(IC_VALVE);
     if (motor_get_fault() != MF_OK)                icon(IC_WRENCH);
     tm_flush();
