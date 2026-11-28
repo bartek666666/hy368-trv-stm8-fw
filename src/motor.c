@@ -28,13 +28,15 @@ static uint8_t  s_target_pct = 0;
  * (0000 włączało oba górne klucze = hamowanie do VDD, nie „coast”.) */
 static void bridge_coast(void){ P_ODR(MOT_PORT) = (uint8_t)((P_ODR(MOT_PORT) & ~MOT_INMASK) | MOT_IN1 | MOT_IN3); }
 static void bridge_brake(void){ P_ODR(MOT_PORT) |= MOT_INMASK; }      /* 1111 = zwarcie */
-static void bridge_open_phase(void){                                  /* PE0,1=1 PE2,3=0 */
-    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
-    P_ODR(MOT_PORT) = v | MOT_IN0 | MOT_IN1;
-}
-static void bridge_close_phase(void){                                 /* PE2,3=1 PE0,1=0 */
+/* kierunek POTWIERDZONY na HW 2026-11-28: PE0,1 wysuwa trzpień (= zamyka zawór),
+ * PE2,3 chowa trzpień (= otwiera). Wcześniej było odwrotnie. */
+static void bridge_open_phase(void){                                  /* PE2,3=1 PE0,1=0: trzpień się chowa */
     uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
     P_ODR(MOT_PORT) = v | MOT_IN2 | MOT_IN3;
+}
+static void bridge_close_phase(void){                                 /* PE0,1=1 PE2,3=0: trzpień się wysuwa */
+    uint8_t v = P_ODR(MOT_PORT) & ~MOT_INMASK;
+    P_ODR(MOT_PORT) = v | MOT_IN0 | MOT_IN1;
 }
 static void motor_en(uint8_t on){ if(on) P_ODR(MOT_PORT)|=MOT_EN; else P_ODR(MOT_PORT)&=~MOT_EN; }
 

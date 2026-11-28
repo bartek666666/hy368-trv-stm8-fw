@@ -96,6 +96,8 @@ static void tm_flush(void)
 {
     uint8_t i;
     compose();
+    tm_cmd(TM_MODE);            /* jak OFW (0x813F): tryb przy KAŻDYM odświeżeniu — sterownik
+                                 * wraca sam po resecie od spadku napięcia (np. przy pracy silnika) */
     tm_cmd(TM_DATA_INC);
     P_ODR(LCD_PORT) &= (uint8_t)~LCD_CS; dly(8);
     tm_shift(TM_ADDR0);
