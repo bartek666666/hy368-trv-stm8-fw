@@ -14,11 +14,7 @@
  */
 #include "stm8l052.h"
 #include "config.h"
-#include "ntc.h"
-#include "battery.h"
-#include "motor.h"
-#include "thermostat.h"
-#include "uart_tuya.h"
+#include "cfg.h"
 #include "lcd.h"
 
 #define TM_MODE     0x03
@@ -30,11 +26,9 @@
 
 static uint8_t  s_img[LCD_IMG_N];
 static uint8_t  s_lcd_on = 0;
-static uint16_t s_idle   = 0;   /* ticki render od ostatniej aktywności */
 
-/* fonty 7-seg z OFW: A @0xF19D (normalny, a..g = bity 6..0), B @0xF1AE (obrót 180°) */
+/* font 7-seg z OFW @0xF19D (a..g = bity 6..0); font B OFW @0xF1AE = rot(font A) */
 static const uint8_t fontA[10] = {0x7E,0x30,0x6D,0x79,0x33,0x5B,0x5F,0x70,0x7F,0x7B};
-static const uint8_t fontB[10] = {0x7E,0x06,0x6D,0x4F,0x17,0x5B,0x7B,0x0E,0x7F,0x5F};
 
 /* kompozytor OFW (0x8179): bajt logiczny i, bit k -> (siatka<<3)|bit; siatka g = bajt obrazu 2g */
 static const uint8_t lmap[7][7] = {
@@ -46,30 +40,20 @@ static const uint8_t lmap[7][7] = {
  /*L5 ikony */ {0<<3|3, 1<<3|3, 2<<3|3, 3<<3|3, 4<<3|3, 5<<3|3, 6<<3|3},
  /*L6 ikony */ {0<<3|7, 1<<3|7, 2<<3|7, 3<<3|7, 4<<3|7, 5<<3|7, 6<<3|7},
 };
-/* ikony (bajt logiczny<<3 | bit) — zmapowane na szkle Moes ZTRV-368 (probe18) */
-#define IC_M        (3<<3|0)   /* "m" */
-#define IC_WRENCH   (3<<3|1)   /* klucz */
-#define IC_DEGC     (3<<3|2)   /* °C */
-#define IC_FBAR     (3<<3|3)   /* kreska zamieniająca °C w °F */
-#define IC_HALF     (3<<3|4)   /* małe .5 */
-#define IC_BATLOW   (3<<3|5)   /* niska bateria */
-#define IC_VALVE    (3<<3|6)   /* zawór */
-#define IC_HOME     (4<<3|1)   /* domek — podpis pola dotykowego MODE */
-#define IC_MINUS    (4<<3|2)   /* "-" — podpis pola dotykowego */
-#define IC_PLUS     (4<<3|5)   /* "+" — podpis pola dotykowego */
-#define IC_ECO      (5<<3|0)   /* dwie okrągłe strzałki */
-#define IC_PLANE    (5<<3|1)   /* samolot */
-#define IC_H        (5<<3|2)   /* "h" */
-#define IC_WINDOW   (5<<3|3)   /* okno */
-#define IC_LOCK     (5<<3|4)   /* "b" + palec (blokada?) */
-#define IC_SET      (5<<3|5)   /* SET */
-#define IC_NET      (5<<3|6)   /* sieć */
 #define IC_HALF_R   (6<<3|1)   /* .5 obrócone 180° */
 #define IC_DEGC_R   (6<<3|4)   /* °C obrócone 180° */
 
 static uint8_t s_log[7];       /* bufor logiczny (jak OFW 0x0246..0x024C) */
 
-static void icon(uint8_t ic) { s_log[ic >> 3] |= (uint8_t)(1 << (ic & 7)); }
+/* obrót 180°: a<->d, b<->e, c<->f (font B OFW = font A po tej permutacji) */
+static uint8_t rot(uint8_t s)
+{
+    uint8_t r = (uint8_t)(s & 0x01);
+    if (s & 0x40) r |= 0x08;  if (s & 0x08) r |= 0x40;
+    if (s & 0x20) r |= 0x04;  if (s & 0x04) r |= 0x20;
+    if (s & 0x10) r |= 0x02;  if (s & 0x02) r |= 0x10;
+    return r;
+}
 
 static void compose(void)
 {
@@ -77,24 +61,16 @@ static void compose(void)
     for (i = 0; i < LCD_IMG_N; i++) s_img[i] = 0;
     for (i = 0; i < 7; i++) {
         b = s_log[i];
-#if LCD_FLIP
-        if (i < 2) b = s_log[1 - i];                     /* obrót: zamiana kolumn cyfr 1/2 (OFW) */
-#endif
+        if (g_cfg.flip) {                                /* obrót jak OFW (DAT_0002e6) */
+            if (i < 2)       b = rot(s_log[1 - i]);      /* zamiana kolumn cyfr + font B */
+            else if (i == 2) b = rot(b);
+        }
         for (k = 0; k < 7; k++) if (b & (1 << k)) {
             e = lmap[i][k];
             s_img[(e >> 3) * 2] |= (uint8_t)(1 << (e & 7));
         }
     }
 }
-#if LCD_FLIP
-static uint8_t digit(uint8_t d) { return fontB[d % 10]; }
-#define IC_HALF_X IC_HALF_R
-#define IC_DEGC_X IC_DEGC_R
-#else
-static uint8_t digit(uint8_t d) { return fontA[d % 10]; }
-#define IC_HALF_X IC_HALF
-#define IC_DEGC_X IC_DEGC
-#endif
 
 static void dly(uint8_t n) { while (n--) nop(); }
 
@@ -138,7 +114,6 @@ void lcd_init(void)
     P_DDR(LCD_PORT) |= (LCD_CS | LCD_CLK | LCD_DATA);
     P_CR1(LCD_PORT) |= (LCD_CS | LCD_CLK | LCD_DATA);
     P_CR2(LCD_PORT) |= (LCD_CS | LCD_CLK | LCD_DATA);
-    lcd_on();
 }
 
 void lcd_on(void)
@@ -162,44 +137,36 @@ void lcd_off(void)
     s_lcd_on = 0;
 }
 
-void lcd_activity(void) { s_idle = 0; lcd_on(); }   /* dotknięcie przycisku -> wybudź LCD */
+uint8_t lcd_is_on(void) { return s_lcd_on; }
 
-/* odliczanie startowe: cyfra na dużej pozycji jedności + SET */
-void lcd_show_count(uint8_t n)
+void lcd_clear(void) { uint8_t i; for (i = 0; i < 7; i++) s_log[i] = 0; }
+void lcd_all(void)   { uint8_t i; for (i = 0; i < 7; i++) s_log[i] = 0x7F; }
+
+void lcd_icon(uint8_t ic)
 {
-    uint8_t i;
-    s_idle = 0;
-    for (i = 0; i < 7; i++) s_log[i] = 0;
-    s_log[1] = digit(n);
-    icon(IC_SET); icon(IC_MINUS); icon(IC_PLUS); icon(IC_HOME);
-    if (s_lcd_on) tm_flush(); else lcd_on();
+    if (g_cfg.flip) {                       /* °C i .5 mają osobne segmenty obrócone */
+        if (ic == IC_DEGC) ic = IC_DEGC_R;
+        else if (ic == IC_HALF) ic = IC_HALF_R;
+    }
+    s_log[ic >> 3] |= (uint8_t)(1 << (ic & 7));
 }
 
-/* render: 2 duże cyfry temperatury + .5 + °C + ikony stanu */
-void lcd_render(void)
+void lcd_glyph(uint8_t pos, uint8_t seg) { if (pos < 3) s_log[pos] = seg; }
+void lcd_digit(uint8_t pos, uint8_t d)   { lcd_glyph(pos, fontA[d % 10]); }
+
+void lcd_num2(uint8_t v, uint8_t lead0)
 {
-    int16_t t = ntc_get_temp();          /* ×10 °C */
-    uint8_t whole, i;
-
-    if (s_idle >= LCD_IDLE_TICKS) { lcd_off(); return; }   /* wygaszony — nie odświeżaj */
-    s_idle++;
-    if (!s_lcd_on) return;
-
-    for (i = 0; i < 7; i++) s_log[i] = 0;
-    if (t < 0) t = -t;                                   /* brak wolnego znaku minus na szkle */
-    whole = (uint8_t)(t / 10);
-    if (whole > 99) whole = 99;
-    if (whole >= 10) s_log[0] = digit(whole / 10);       /* bez zera wiodącego */
-    s_log[1] = digit(whole);
-    if ((t % 10) >= 5) icon(IC_HALF_X);
-    icon(IC_DEGC_X);
-
-    if (battery_get_pct() < 15)                    icon(IC_BATLOW);
-    if (uart_net_joined())                         icon(IC_NET);
-    if (thermostat_window_open())                  icon(IC_WINDOW);
-    icon(IC_MINUS); icon(IC_PLUS); icon(IC_HOME);                    /* podpisy pól dotykowych */
-    if (thermostat_get_mode() == MODE_MANUAL_POS)  icon(IC_M);       /* ręczna pozycja z HA */
-    if (motor_is_busy())                           icon(IC_VALVE);
-    if (motor_get_fault() != MF_OK)                icon(IC_WRENCH);
-    tm_flush();
+    if (v > 99) v = 99;
+    if (v >= 10 || lead0) lcd_digit(0, (uint8_t)(v / 10)); else lcd_glyph(0, G_BLANK);
+    lcd_digit(1, (uint8_t)(v % 10));
 }
+
+void lcd_temp(int16_t t)
+{
+    if (t < 0) t = 0;                       /* brak wolnego znaku minus na szkle */
+    lcd_num2((uint8_t)(t / 10), 0);
+    if ((t % 10) >= 5) lcd_icon(IC_HALF);
+    lcd_icon(IC_DEGC);
+}
+
+void lcd_show(void) { if (s_lcd_on) tm_flush(); }

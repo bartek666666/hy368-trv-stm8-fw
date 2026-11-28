@@ -22,7 +22,6 @@
 #define WIN_WINDOW_S   120   /* okno obserwacji trendu [s] */
 #define WIN_DROP_X10   5     /* spadek >=0.5 °C w oknie => okno otwarte */
 #define WIN_REOPEN_X10 3     /* wzrost >=0.3 °C od minimum => okno zamknięte */
-#define WIN_TIMEOUT_S  1200  /* max czas zamknięcia zaworu [s] (20 min) */
 
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
@@ -31,15 +30,16 @@ static uint8_t s_pband   = 20;    /* pasmo proporcjonalne ×10 °C (domyślnie 2
 static uint8_t s_last_pos = 0;
 static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
 static uint32_t s_descale = 0;    /* [s] licznik do odkamieniania */
-static uint8_t  s_win_en  = 1;    /* detekcja okna włączona */
 static uint8_t  s_window  = 0;    /* okno wykryte (zawór zamknięty) */
 static int16_t  s_win_ref = 200;  /* temp. odniesienia sprzed okna obserwacji */
 static int16_t  s_win_min = 200;  /* minimum temp. podczas otwartego okna */
 static uint16_t s_win_t   = 0;    /* licznik okna obserwacji / czasu zamknięcia */
+static uint16_t s_boost   = 0;    /* [s] pozostały czas BOOST */
+static uint8_t  s_pre_boost = 0;  /* pozycja zaworu sprzed BOOST (tryb MANUAL_POS) */
 
 void thermostat_init(void)
 {
-    s_target = (int16_t)g_cfg.last_setpoint * 5;   /* ×2 -> ×10, failsafe z EEPROM */
+    thermostat_set_target((int16_t)g_cfg.last_setpoint * 5);   /* ×2 -> ×10, failsafe z EEPROM, w granicach min/max */
     if (g_cfg.pband_x10 >= 5 && g_cfg.pband_x10 <= 60) s_pband = g_cfg.pband_x10;
     s_offset = 0;
     s_mode   = MODE_AUTO;
@@ -47,18 +47,46 @@ void thermostat_init(void)
 
 void thermostat_set_target(int16_t t_x10)
 {
+    int16_t lo = (int16_t)g_cfg.sp_min * 10, hi = (int16_t)g_cfg.sp_max * 10;
+    if (t_x10 < lo) t_x10 = lo;                    /* granice z menu (4/5), także dla HA */
+    if (t_x10 > hi) t_x10 = hi;
     s_target = t_x10;
     g_cfg.last_setpoint = (uint8_t)(t_x10 / 5);
 }
 void thermostat_set_offset(int16_t off_x10) { s_offset = off_x10; }
 void thermostat_set_mode(tmode_t m)         { s_mode = m; }
-void thermostat_set_manual_pos(uint8_t pct) { s_mode = MODE_MANUAL_POS; motor_set_percent(pct); }
+void thermostat_set_manual_pos(uint8_t pct)
+{
+    s_mode = MODE_MANUAL_POS;
+    if (s_boost) s_pre_boost = pct;            /* w trakcie BOOST: zapamiętaj, ustaw po BOOST */
+    else motor_set_percent(pct);
+}
 void thermostat_set_pband(uint8_t pb_x10)   { if (pb_x10>=5 && pb_x10<=60){ s_pband=pb_x10; g_cfg.pband_x10=pb_x10; } }
 int16_t thermostat_get_target(void)         { return s_target; }
 tmode_t thermostat_get_mode(void)           { return s_mode; }
 void    thermostat_notify_rx(void)          { s_silence = 0; }  /* HA żyje — reset failsafe */
 uint8_t thermostat_window_open(void)        { return s_window; }
-void    thermostat_set_window_enable(uint8_t en) { s_win_en = en?1:0; if(!en) s_window=0; }
+void    thermostat_set_window_enable(uint8_t en)
+{
+    if (en) { if (!g_cfg.win_min) g_cfg.win_min = 20; }
+    else    { g_cfg.win_min = 0; s_window = 0; }
+    cfg_save();
+}
+int16_t thermostat_get_temp(void)  { return (int16_t)(ntc_get_temp() + (int16_t)g_cfg.temp_corr * 10); }
+uint8_t thermostat_boost_active(void) { return s_boost != 0; }
+
+void thermostat_boost(uint8_t on)
+{
+    if (on && !s_boost) {
+        s_pre_boost = motor_get_percent();
+        s_boost = (uint16_t)g_cfg.boost_10s * 10;
+        motor_set_percent(100);
+    } else if (!on && s_boost) {
+        s_boost = 0;
+        if (s_mode == MODE_MANUAL_POS) motor_set_percent(s_pre_boost);   /* powrót do pozycji z HA */
+        else s_last_pos = 255;                                          /* AUTO: wymuś nowe wyliczenie */
+    }
+}
 
 void thermostat_task(void)
 {
@@ -72,9 +100,12 @@ void thermostat_task(void)
     if (s_descale < DESCALE_INTERVAL) s_descale++;
     else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(); }
 
+    /* BOOST: zawór otwarty do końca czasu (nadrzędny nad oknem i trybem) */
+    if (s_boost) { if (--s_boost == 0) { s_boost = 1; thermostat_boost(0); } return; }
+
     /* detekcja otwartego okna po nagłym spadku temperatury (nadrzędna nad trybem) */
-    if (s_win_en) {
-        int16_t t = ntc_get_temp();
+    if (g_cfg.win_min) {
+        int16_t t = thermostat_get_temp();
         if (!s_window) {
             if (++s_win_t >= WIN_WINDOW_S) {
                 if (s_win_ref - t >= WIN_DROP_X10) {   /* nagły spadek => okno otwarte */
@@ -85,7 +116,7 @@ void thermostat_task(void)
             }
         } else {                                       /* okno otwarte: zawór zamknięty */
             if (t < s_win_min) s_win_min = t;
-            if (t - s_win_min >= WIN_REOPEN_X10 || ++s_win_t >= WIN_TIMEOUT_S) {
+            if (t - s_win_min >= WIN_REOPEN_X10 || ++s_win_t >= (uint16_t)g_cfg.win_min * 60) {
                 s_window = 0; s_win_ref = t; s_win_t = 0;   /* okno zamknięte / timeout => wznów */
             }
         }
@@ -94,7 +125,7 @@ void thermostat_task(void)
 
     if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana przez HA/BT */
 
-    eff = ntc_get_temp() + s_offset;      /* temperatura efektywna (×10) */
+    eff = thermostat_get_temp() + s_offset;   /* temperatura efektywna (×10): NTC + korekta + offset HA */
     err = s_target - eff;                 /* >0 = za zimno */
 
     if (err > -DEAD_X10 && err < DEAD_X10)

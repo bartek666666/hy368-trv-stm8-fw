@@ -12,7 +12,7 @@
 #include "uart_tuya.h"
 
 #define RXBUF 48
-#define TXBUF 48
+#define TXBUF 72   /* raport_all: 4×(4+4) + 6×(4+1) = 62 B (było 48 = przepełnienie) */
 
 static volatile uint8_t rxb[RXBUF];
 static volatile uint8_t rxh=0, rxt=0;        /* pierścień */
@@ -77,14 +77,16 @@ static uint8_t put_dp_val(uint8_t *b, uint8_t dpid, uint8_t type, uint32_t val, 
 static void report_all(void)
 {
     uint8_t buf[TXBUF]; uint8_t n=0;
-    n += put_dp_val(buf+n, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)ntc_get_temp(), 4);
+    n += put_dp_val(buf+n, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)thermostat_get_temp(), 4);
     n += put_dp_val(buf+n, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_target(), 4);
     n += put_dp_val(buf+n, DP_POSITION,   0x02, motor_get_percent(), 4);
     n += put_dp_val(buf+n, DP_BATTERY,    0x02, battery_get_pct(), 4);
     n += put_dp_val(buf+n, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
     n += put_dp_val(buf+n, DP_WINDOW,     0x01, thermostat_window_open(), 1);
     n += put_dp_val(buf+n, DP_NET,        0x01, s_net_joined, 1);
-    n += put_dp_val(buf+n, DP_FAULT,      0x04, (uint8_t)motor_get_fault(), 1);
+    n += put_dp_val(buf+n, DP_FAULT,      0x04, ntc_fault() ? 3 : (uint8_t)motor_get_fault(), 1);
+    n += put_dp_val(buf+n, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
+    n += put_dp_val(buf+n, DP_BOOST,      0x01, thermostat_boost_active(), 1);
     send_frame(CMD_DP_REPORT, buf, n);
 }
 
@@ -109,6 +111,8 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
             case DP_WINDOW_EN: thermostat_set_window_enable((uint8_t)val); break;
             case DP_PAIRING:   uart_request_pairing(); break;
+            case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
+            case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
             case DP_CALIBRATE: motor_calibrate(); break;
             case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
                                if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);

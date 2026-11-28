@@ -6,10 +6,12 @@
 #include "motor.h"
 #include "battery.h"
 #include "uart_tuya.h"
+#include "ntc.h"
 #include "faults.h"
 
 static motor_fault_t last_mf = MF_OK;
 static uint8_t last_bat_low = 0;
+static uint8_t last_ntc = 0;
 static uint16_t recover_ms = 0;
 
 void faults_init(void){ last_mf = MF_OK; last_bat_low = 0; }
@@ -20,9 +22,11 @@ void faults_task(void)
     uint8_t bat_low = (battery_get_mv() < BAT_LOW_MV) ? 1 : 0;
 
     /* zmiana stanu błędu -> natychmiastowy raport do HA */
-    if (mf != last_mf || bat_low != last_bat_low) {
+    uint8_t ntc = ntc_fault();
+    if (mf != last_mf || bat_low != last_bat_low || ntc != last_ntc) {
         last_mf = mf;
         last_bat_low = bat_low;
+        last_ntc = ntc;
         uart_request_report();
     }
 

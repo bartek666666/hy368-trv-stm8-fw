@@ -13,6 +13,7 @@ void    motor_set_percent(uint8_t pct);  /* cel otwarcia 0..100 */
 uint8_t motor_get_percent(void);
 void    motor_calibrate(void);     /* rekalibracja skoku w locie */
 uint8_t motor_is_busy(void);
+uint8_t motor_cal_phase(void);   /* 0 = brak kalibracji, 1 = otwieranie, 2 = zamykanie ("Ad 1/2") */
 motor_fault_t motor_get_fault(void);
 void    motor_clear_fault(void);
 

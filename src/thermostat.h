@@ -17,5 +17,8 @@ tmode_t thermostat_get_mode(void);
 void    thermostat_notify_rx(void);         /* wołać przy odebraniu ramki z HA (reset failsafe) */
 uint8_t thermostat_window_open(void);       /* 1 = wykryto otwarte okno (zawór zamknięty) */
 void    thermostat_set_window_enable(uint8_t en);
+int16_t thermostat_get_temp(void);          /* NTC + korekta z menu (×10 °C) — do LCD i raportu */
+void    thermostat_boost(uint8_t on);       /* BOOST: zawór 100% na g_cfg.boost_10s×10 s */
+uint8_t thermostat_boost_active(void);
 
 #endif

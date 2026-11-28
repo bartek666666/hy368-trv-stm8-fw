@@ -14,6 +14,7 @@
 #include "power.h"
 #include "touch.h"
 #include "cfg.h"
+#include "ui.h"
 
 volatile uint32_t g_ms = 0;        /* licznik milisekund */
 
@@ -70,6 +71,13 @@ static void iwdg_init(void)
 }
 static void iwdg_kick(void) { IWDG_KR = IWDG_KEY_REFRESH; }
 
+/* aktywne czekanie z karmieniem watchdoga (tylko sekwencja startowa) */
+static void wait_ms(uint16_t ms)
+{
+    uint32_t t0 = g_ms;
+    while ((uint16_t)(g_ms - t0) < ms) { iwdg_kick(); wfi(); }
+}
+
 /* prosty harmonogram: zadanie co N ms */
 static uint8_t due(uint32_t *last, uint16_t period)
 {
@@ -97,12 +105,11 @@ void main(void)
     iwdg_init();
     enable_irq();
 
-    /* odliczanie startowe na LCD (5..1), potem samoczynny homing/kalibracja */
-    { uint8_t cd; for (cd = STARTUP_CD; cd; cd--) {
-        uint32_t t0 = g_ms;
-        lcd_show_count(cd);
-        while ((uint16_t)(g_ms - t0) < 1000) { iwdg_kick(); wfi(); }
-    } }
+    /* start jak oryginał: test wszystkich segmentów, potem „Ad” + odliczanie 5..1,
+     * potem samoczynna kalibracja (bez kalibracji w EEPROM) albo dojazd do zamknięcia */
+    ui_lamp_test();
+    wait_ms(2000);
+    { uint8_t cd; for (cd = STARTUP_CD; cd; cd--) { ui_show_ad(cd); wait_ms(1000); } }
     motor_autostart();
 
     for (;;) {
@@ -113,7 +120,7 @@ void main(void)
         if (due(&t_th,  1000))  thermostat_task();
         if (due(&t_bat,10000))  battery_sample();
         if (due(&t_fault, 100)) faults_task();
-        if (due(&t_lcd,  250))  lcd_render();
+        if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
         if (!motor_is_busy()) power_idle();     /* uśpij CPU gdy zawór nie jedzie */
     }

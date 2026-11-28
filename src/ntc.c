@@ -10,7 +10,8 @@
 #include "ntc.h"
 #include "ntc_table.h"   /* ntc_adc_tab[150] — wyciągnięta ze stocku (@0xCD1C) */
 
-static int16_t s_temp = 200;   /* 20.0 °C */
+static int16_t  s_temp = 200;   /* 20.0 °C */
+static uint16_t s_raw  = 524;   /* ostatnia mediana ADC (10-bit) */
 
 static void ntc_power(uint8_t on)
 {
@@ -77,7 +78,10 @@ void ntc_sample(void)
     { uint16_t t; for (t = 0; t < 4000; t++) nop(); }/* ustabilizuj dzielnik */
     for (i = 0; i < 7; i++) s[i] = adc_read(ADC_CH_NTC);
     ntc_power(0);                                    /* wyłącz zasilanie dzielnika */
-    s_temp = lut_to_temp(med7(s));
+    s_raw  = med7(s);
+    s_temp = lut_to_temp(s_raw);
 }
 
 int16_t ntc_get_temp(void) { return s_temp; }
+/* poza zakresem tablicy z dużym zapasem (tab. 132..784) = rozwarcie/zwarcie czujnika */
+uint8_t ntc_fault(void) { return (s_raw < 40 || s_raw > 1000) ? 1 : 0; }

@@ -51,8 +51,11 @@ const definition = {
             .withDescription('Próg detekcji zatrzymania silnika (strojenie)'),
         e.binary('calibrate', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Wyzwól rekalibrację skoku (bez restartu)'),
-        e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement'])
-            .withDescription('Stan błędu (zamiast zawieszania głowicy)'),
+        e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement', 'sensor'])
+            .withDescription('Stan błędu: stall/no_movement = E1 (silnik), sensor = E2 (NTC)'),
+        e.child_lock(),
+        e.binary('boost_heating', ea.STATE_SET, 'ON', 'OFF')
+            .withDescription('BOOST: zawór 100% na czas z menu głowicy (domyślnie 300 s)'),
         e.binary('window_detection', ea.STATE, 'ON', 'OFF')
             .withDescription('Wykryto otwarte okno (zawór zamknięty) — detekcja po spadku temp'),
         e.binary('window_detection_enable', ea.STATE_SET, 'ON', 'OFF')
@@ -73,7 +76,7 @@ const definition = {
             [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10],// DP_TARGET ×10
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %
             [5, 'fault', tuya.valueConverterBasic.lookup({                 // DP_FAULT
-                none: 0, stall: 1, no_movement: 2})],
+                none: 0, stall: 1, no_movement: 2, sensor: 3})],
             [6, 'calibrate', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_CALIBRATE
             [7, 'stall_threshold', tuya.valueConverter.raw],              // DP_STALL_THR
             [8, 'battery_mv', tuya.valueConverter.raw],                   // DP_BATT_MV
@@ -85,6 +88,8 @@ const definition = {
             [13, 'window_detection_enable', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_WINDOW_EN
             [14, 'pairing', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})],  // DP_PAIRING
             [15, 'network', tuya.valueConverter.raw],                           // DP_NET (report)
+            [16, 'child_lock', tuya.valueConverterBasic.lookup({LOCK: 1, UNLOCK: 0})], // DP_CHILD_LOCK
+            [17, 'boost_heating', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})],   // DP_BOOST
         ],
     },
 };

@@ -1,59 +1,38 @@
-/* buttons.c — obsługa 3 przycisków: akcje +/- (±10%), MODE (długie=kalibracja),
- * oba +/- ~3 s = parowanie Zigbee.
- *
- * Pady dotykowe mają front-end poza MCU — MCU czyta zwykłe piny cyfrowe przez touch_scan()
- * (PF0=MODE, PD4=+, PD5=−, aktywne niskim z pull-upem; potwierdzone na HW 2026-11-28).
- * (Dawna notka o „RC-oscillator przez FUN_00e2b2” była błędna — to handler tiku RTC.)
+/* buttons.c — detektor gestów dla 3 pól dotykowych (poll co 20 ms).
+ * Pady mają front-end poza MCU — stan czyta touch_scan() (PF0=domek, PD4=+, PD5=−,
+ * aktywne niskim z pull-upem; potwierdzone na HW 2026-11-28).
+ * Jak w oryginale HY368: krótkie naciśnięcie = zdarzenie przy PUSZCZENIU (<3 s),
+ * długie = zdarzenie raz po 3 s trzymania. Znaczenie gestów: ui.c.
  */
-#include "stm8l052.h"
 #include "config.h"
-#include "motor.h"
-#include "uart_tuya.h"
-#include "lcd.h"
 #include "touch.h"
+#include "ui.h"
 #include "buttons.h"
 
-static uint8_t prev = BTN_MASK;
-static uint8_t stable = BTN_MASK;
-static uint8_t cnt = 0;
-static uint16_t mode_held = 0;
-static uint16_t s_pair_hold = 0;
+#define DEBOUNCE  3      /* × 20 ms */
+#define LONG_T  150      /* × 20 ms = 3 s */
 
-static void adjust(int8_t d)
-{
-    int16_t p = motor_get_percent() + d;
-    if (p < 0) p = 0; if (p > 100) p = 100;
-    motor_set_percent((uint8_t)p);
-    uart_request_report();
-}
+static uint8_t  s_prev = 0, s_stable = 0, s_cnt = 0;
+static uint16_t s_held[3];       /* czas trzymania każdego pola (× 20 ms) */
+static uint8_t  s_long[3];       /* długie już zgłoszone */
+
+static const uint8_t k_mask[3]  = { BTN_PLUS, BTN_MINUS, BTN_MODE };
+static const uint8_t k_short[3] = { EV_SHORT_PLUS, EV_SHORT_MINUS, EV_SHORT_MODE };
+static const uint8_t k_lng[3]   = { EV_LONG_PLUS, EV_LONG_MINUS, EV_LONG_MODE };
 
 void buttons_poll(void)
 {
-    uint8_t cur = (uint8_t)(BTN_MASK & ~touch_scan());  /* touch: 1=wciśnięty -> cur 0=wciśnięty */
-    if (cur == prev) { if (cnt < 3) cnt++; } else { cnt = 0; prev = cur; }
-    if (cnt == 3 && cur != stable) {
-        uint8_t changed = stable & ~cur;         /* bity nowo wciśnięte */
-        if (changed) lcd_activity();             /* wybudź wyświetlacz */
-        if (changed & BTN_PLUS)  adjust(+10);
-        if (changed & BTN_MINUS) adjust(-10);
-        if (changed & BTN_MODE)  mode_held = 1;  /* start pomiaru przytrzymania */
-        stable = cur;
-    }
-    /* obsługa przytrzymania MODE (poll co 20 ms) */
-    if (!(stable & BTN_MODE)) {                    /* MODE trzymany */
-        if (mode_held && ++mode_held > 75) {       /* ~1.5 s */
-            motor_calibrate();
-            mode_held = 0;
-        }
-    } else if (mode_held) {                         /* puszczony krótko */
-        uart_request_report();
-        mode_held = 0;
-    }
+    uint8_t cur = touch_scan(), i;                /* 1 = wciśnięty */
+    if (cur == s_prev) { if (s_cnt < DEBOUNCE) s_cnt++; } else { s_cnt = 0; s_prev = cur; }
+    if (s_cnt >= DEBOUNCE) s_stable = cur;
 
-    /* oba +/- przytrzymane ~3 s -> ponowne parowanie Zigbee (re-join) */
-    if ((stable & (BTN_PLUS | BTN_MINUS)) == 0) {   /* oba wciśnięte (aktywne niskie) */
-        if (s_pair_hold < 200 && ++s_pair_hold == 150) { lcd_activity(); uart_request_pairing(); }
-    } else {
-        s_pair_hold = 0;
+    for (i = 0; i < 3; i++) {
+        if (s_stable & k_mask[i]) {               /* trzymany */
+            if (s_held[i] < 0xFFFF) s_held[i]++;
+            if (s_held[i] == LONG_T && !s_long[i]) { s_long[i] = 1; ui_event(k_lng[i]); }
+        } else if (s_held[i]) {                   /* właśnie puszczony */
+            if (!s_long[i]) ui_event(k_short[i]);
+            s_held[i] = 0; s_long[i] = 0;
+        }
     }
 }

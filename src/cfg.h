@@ -11,6 +11,15 @@ typedef struct {
     uint8_t  last_setpoint; /* ostatnia docelowa temp ×2 (failsafe) */
     uint8_t  last_percent;  /* ostatnia pozycja % */
     uint8_t  pband_x10;     /* pasmo proporcjonalne regulatora ×10 °C */
+    /* menu ustawień (jak oryginał HY368) */
+    int8_t   temp_corr;     /* 1: korekta temperatury −9..+9 °C */
+    uint8_t  win_min;       /* 2: okno — czas zamknięcia 5..60 min, 0 = detekcja wyłączona */
+    uint8_t  autolock;      /* 3: auto-blokada po 10 min bez obsługi (0/1) */
+    uint8_t  sp_min;        /* 4: min. nastawa 5..15 °C */
+    uint8_t  sp_max;        /* 5: max. nastawa 16..35 °C */
+    uint8_t  boost_10s;     /* 6: czas BOOST ×10 s (10..90) */
+    uint8_t  flip;          /* 9: obrót ekranu 180° (0/1) */
+    uint8_t  key_lock;      /* blokada klawiatury (stan trwały) */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 
@@ -18,5 +27,6 @@ extern cfg_t g_cfg;
 
 void cfg_load(void);        /* wczytaj z EEPROM lub ustaw domyślne */
 void cfg_save(void);        /* zapisz do EEPROM (odblokowanie DUKR) */
+void cfg_defaults(void);    /* ustawienia fabryczne (bez zapisu) */
 
 #endif

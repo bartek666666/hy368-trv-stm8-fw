@@ -1,0 +1,225 @@
+/* ui.c — interfejs użytkownika wzorowany na instrukcji HY368 (Hysen/Moes).
+ *
+ * Normalnie LCD wyłączony. Domek krótko: NASTAWA ↔ TEMPERATURA (działa też przy blokadzie).
+ * +/− krótko: z OFF/TEMP → NASTAWA; na NASTAWIE (odblokowane) nastawa ±0,5 °C.
+ * Długie (3 s): − = blokada/odblokowanie, + = BOOST, domek = menu ustawień
+ * (+ i domek zablokowane przy blokadzie). Dowolny krótki klawisz przerywa BOOST.
+ * Menu (SET, mała cyfra = nr pozycji): domek = następna, +/− = zmiana,
+ * 10 s bez dotyku = zapis i wyjście. Błędy: E1 = silnik/skok, E2 = czujnik.
+ * Kalibracja: „Ad” + krok 1 (otwieranie) / 2 (zamykanie).
+ */
+#include "config.h"
+#include "cfg.h"
+#include "lcd.h"
+#include "buttons.h"
+#include "thermostat.h"
+#include "motor.h"
+#include "ntc.h"
+#include "battery.h"
+#include "uart_tuya.h"
+#include "ui.h"
+
+#define UI_IDLE_T     40     /* × 250 ms = 10 s: wygaszenie / wyjście z menu */
+#define AUTOLOCK_T  2400     /* × 250 ms = 10 min bez obsługi */
+#define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
+
+enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_FLIP, M_RESET, M_CAL, M_PAIR, M_N };
+
+static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
+static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
+static uint16_t s_idle, s_noop;
+
+static void status_icons(void)
+{
+    lcd_icon(IC_MINUS); lcd_icon(IC_PLUS); lcd_icon(IC_HOME);      /* podpisy pól dotykowych */
+    if (s_lockfl ? (s_lockfl & 1) : g_cfg.key_lock) lcd_icon(IC_KEYLOCK);
+    if (uart_net_joined())                          lcd_icon(IC_NET);
+    if (battery_get_pct() < 15 && s_blink)          lcd_icon(IC_BATLOW);
+    if (thermostat_window_open())                   lcd_icon(IC_WINDOW);
+    if (thermostat_get_mode() == MODE_AUTO)         lcd_icon(IC_AUTO);
+    if (motor_is_busy())                            lcd_icon(IC_VALVE);
+    if (thermostat_boost_active())                  lcd_icon(IC_BOOST);
+}
+
+/* zamiast liczby kod błędu; zwraca 1 gdy wyświetlono */
+static uint8_t show_error(void)
+{
+    uint8_t code = ntc_fault() ? 2 : (motor_get_fault() != MF_OK ? 1 : 0);
+    if (!code) return 0;
+    lcd_glyph(0, G_E); lcd_digit(1, code);
+    return 1;
+}
+
+static void menu_render(void)
+{
+    lcd_icon(IC_SET);
+    switch (s_item) {
+    case M_CORR:  lcd_digit(2, 1);
+                  if (g_cfg.temp_corr < 0) { lcd_glyph(0, G_MINUS); lcd_digit(1, (uint8_t)(-g_cfg.temp_corr)); }
+                  else lcd_digit(1, (uint8_t)g_cfg.temp_corr);
+                  lcd_icon(IC_DEGC); break;
+    case M_WIN:   lcd_digit(2, 2); lcd_icon(IC_WINDOW);
+                  if (g_cfg.win_min) lcd_num2(g_cfg.win_min, 0);
+                  else { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); }      /* „--” = wyłączone */
+                  break;
+    case M_ALOCK: lcd_digit(2, 3); lcd_icon(IC_KEYLOCK); lcd_digit(1, g_cfg.autolock); break;
+    case M_SPMIN: lcd_digit(2, 4); lcd_num2(g_cfg.sp_min, 0); lcd_icon(IC_DEGC); break;
+    case M_SPMAX: lcd_digit(2, 5); lcd_num2(g_cfg.sp_max, 0); lcd_icon(IC_DEGC); break;
+    case M_BOOST: lcd_digit(2, 6); lcd_num2(g_cfg.boost_10s, 0); lcd_icon(IC_BOOST); break;   /* ×10 s */
+    case M_VALVE: lcd_digit(2, 7); lcd_num2(motor_get_percent(), 0); lcd_icon(IC_VALVE); break;
+    case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
+    case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
+    case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
+    case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
+                  if (s_act) lcd_digit(2, 1); break;
+    }
+}
+
+static void render(void)
+{
+    lcd_clear();
+    switch (s_state) {
+    case S_SETPT: if (!show_error()) lcd_temp(thermostat_get_target()); status_icons(); break;
+    case S_TEMP:  if (!show_error()) lcd_temp(thermostat_get_temp());   status_icons(); break;
+    case S_MENU:  menu_render(); break;
+    default: break;
+    }
+    lcd_show();
+}
+
+static void go_off(void)
+{
+    if (s_dirty) { cfg_save(); s_dirty = 0; }      /* zapis nastawy/blokady dopiero przy wygaszeniu */
+    s_state = S_OFF;
+    lcd_off();
+}
+
+static void menu_exit(void)
+{
+    thermostat_set_target(thermostat_get_target());   /* przytnij do nowych granic min/max */
+    cfg_save(); s_dirty = 0;
+    uart_request_report();
+    s_state = S_SETPT;
+}
+
+static void menu_adj(int8_t d)
+{
+    int8_t v;
+    switch (s_item) {
+    case M_CORR:  v = (int8_t)(g_cfg.temp_corr + d); if (v >= -9 && v <= 9) g_cfg.temp_corr = v; break;
+    case M_WIN:   if (d > 0) { g_cfg.win_min = g_cfg.win_min ? (uint8_t)(g_cfg.win_min + 5) : 5;
+                               if (g_cfg.win_min > 60) g_cfg.win_min = 60; }
+                  else g_cfg.win_min = (g_cfg.win_min <= 5) ? 0 : (uint8_t)(g_cfg.win_min - 5);
+                  break;
+    case M_ALOCK: g_cfg.autolock ^= 1; break;
+    case M_SPMIN: v = (int8_t)(g_cfg.sp_min + d); if (v >= 5 && v <= 15) g_cfg.sp_min = (uint8_t)v; break;
+    case M_SPMAX: v = (int8_t)(g_cfg.sp_max + d); if (v >= 16 && v <= 35) g_cfg.sp_max = (uint8_t)v; break;
+    case M_BOOST: v = (int8_t)(g_cfg.boost_10s + d * 10); if (v >= 10 && v <= 90) g_cfg.boost_10s = (uint8_t)v; break;
+    case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
+    case M_RESET: s_rst = s_rst ? 0 : 88; break;
+    case M_CAL:
+    case M_PAIR:  s_act ^= 1; break;
+    default: break;                                              /* M_VALVE: tylko podgląd */
+    }
+}
+
+static void menu_event(uint8_t ev)
+{
+    switch (ev) {
+    case EV_SHORT_PLUS:  menu_adj(+1); break;
+    case EV_SHORT_MINUS: menu_adj(-1); break;
+    case EV_LONG_MODE:   menu_exit(); break;
+    case EV_SHORT_MODE:
+        if (s_item == M_RESET && s_rst == 0) {                 /* reset fabryczny + rekalibracja */
+            cfg_defaults(); cfg_save();
+            thermostat_set_target((int16_t)g_cfg.last_setpoint * 5);
+            motor_calibrate(); menu_exit(); return;
+        }
+        if (s_item == M_CAL  && s_act) { motor_calibrate();      menu_exit(); return; }
+        if (s_item == M_PAIR && s_act) { uart_request_pairing(); menu_exit(); return; }
+        if (++s_item >= M_N) { menu_exit(); return; }
+        s_act = 0; s_rst = 88;
+        break;
+    default: break;
+    }
+}
+
+static void lock_feedback(void) { s_lockfl = LOCK_FLASH_T; if (s_state == S_OFF) s_state = S_SETPT; }
+
+void ui_event(uint8_t ev)
+{
+    s_noop = 0;
+    if (s_state == S_MENU) { menu_event(ev); goto show; }
+
+    if (thermostat_boost_active() && ev <= EV_SHORT_MODE) {      /* dowolny krótki klawisz przerywa BOOST */
+        thermostat_boost(0); uart_request_report();
+        if (s_state == S_OFF) s_state = S_SETPT;
+        goto show;
+    }
+
+    switch (ev) {
+    case EV_LONG_MINUS:                                          /* blokada działa też z OFF */
+        g_cfg.key_lock ^= 1; s_dirty = 1; uart_request_report();
+        lock_feedback(); break;
+    case EV_LONG_PLUS:
+        if (g_cfg.key_lock) { lock_feedback(); break; }
+        thermostat_boost(1); uart_request_report();
+        if (s_state == S_OFF) s_state = S_SETPT;
+        break;
+    case EV_LONG_MODE:
+        if (g_cfg.key_lock) { lock_feedback(); break; }
+        s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88;
+        break;
+    case EV_SHORT_MODE:
+        s_state = (s_state == S_SETPT) ? S_TEMP : S_SETPT;
+        break;
+    case EV_SHORT_PLUS:
+    case EV_SHORT_MINUS:
+        if (s_state != S_SETPT) { s_state = S_SETPT; break; }   /* pierwsze dotknięcie tylko budzi */
+        if (g_cfg.key_lock) { lock_feedback(); break; }
+        thermostat_set_target((int16_t)(thermostat_get_target() + (ev == EV_SHORT_PLUS ? 5 : -5)));
+        s_dirty = 1; uart_request_report();
+        break;
+    default: break;
+    }
+show:
+    s_idle = 0;
+    if (s_state != S_OFF) { lcd_on(); render(); }
+}
+
+void ui_task(void)
+{
+    uint8_t ph = motor_cal_phase();
+    s_blink ^= 1;
+    if (s_lockfl) s_lockfl--;
+
+    if (g_cfg.autolock && !g_cfg.key_lock) {                     /* auto-blokada po 10 min */
+        if (++s_noop >= AUTOLOCK_T) { s_noop = 0; g_cfg.key_lock = 1; cfg_save(); uart_request_report(); }
+    }
+
+    if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2 */
+        s_cal = 1; lcd_on(); lcd_clear();
+        lcd_glyph(0, G_A); lcd_glyph(1, G_d); lcd_digit(2, ph); lcd_icon(IC_VALVE);
+        lcd_show();
+        return;
+    }
+    if (s_cal) { s_cal = 0; s_state = S_OFF; }                  /* koniec kalibracji -> wygaś */
+
+    if (s_state == S_OFF) { if (lcd_is_on()) go_off(); return; }
+    if (++s_idle >= UI_IDLE_T) {
+        if (s_state == S_MENU) menu_exit();
+        go_off();
+        return;
+    }
+    render();
+}
+
+void ui_lamp_test(void) { lcd_on(); lcd_all(); lcd_show(); }
+
+void ui_show_ad(uint8_t n)
+{
+    lcd_on(); lcd_clear();
+    lcd_glyph(0, G_A); lcd_glyph(1, G_d); lcd_digit(2, n);
+    lcd_show();
+}

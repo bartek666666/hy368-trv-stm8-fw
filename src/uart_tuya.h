@@ -9,7 +9,7 @@
 #define DP_LOCAL_TEMP 2   /* report °C×10 */
 #define DP_TARGET     3   /* set/report target ×2 */
 #define DP_BATTERY    4   /* report % */
-#define DP_FAULT      5   /* report kod błędu */
+#define DP_FAULT      5   /* report kod błędu: 0 OK, 1/2 silnik (E1), 3 czujnik (E2) */
 #define DP_CALIBRATE  6   /* set trigger */
 #define DP_STALL_THR  7   /* set próg stall */
 #define DP_BATT_MV    8   /* report mV (diag) */
@@ -20,6 +20,8 @@
 #define DP_WINDOW_EN 13   /* set: włącz/wyłącz detekcję otwartego okna */
 #define DP_PAIRING   14   /* set: wyzwól ponowne parowanie Zigbee (re-join) */
 #define DP_NET       15   /* report: stan sieci (0=brak, 1=dołączony) */
+#define DP_CHILD_LOCK 16  /* set/report: blokada klawiatury (0/1) */
+#define DP_BOOST     17   /* set/report: BOOST (0/1) */
 
 void uart_init(void);
 void uart_poll(void);
