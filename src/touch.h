@@ -7,7 +7,7 @@
 #define TOUCH_H
 #include <stdint.h>
 
-void    touch_init(void);        /* konfiguracja COMP/RI/TIM + kalibracja baseline */
+void    touch_init(void);        /* PF0/PD4/PD5 input pull-up + PB6/PC3 HIGH (jak stock) */
 uint8_t touch_scan(void);        /* maska wciśniętych elektrod: BTN_PLUS|BTN_MINUS|BTN_MODE */
 
 #endif

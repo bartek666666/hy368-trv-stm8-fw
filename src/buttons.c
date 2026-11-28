@@ -1,13 +1,9 @@
 /* buttons.c — obsługa 3 przycisków: akcje +/- (±10%), MODE (długie=kalibracja),
  * oba +/- ~3 s = parowanie Zigbee.
  *
- * ⚠️ KOREKTA 2026-11-27 (user + RE): PRZYCISKI SĄ POJEMNOŚCIOWE (capacitive touch),
- * NIE mechaniczne! Stock czyta je metodą RC-oscillator + EXTI + liczniki (FUN_00e2b2:
- * toggle elektrody + zliczanie przejść), srebrna siatka = elektrody. Poniższy odczyt
- * GPIO pull-up (BTN_PORT/BTN_MASK) to PLACEHOLDER i NIE zadziała na touch.
- * Do zrobienia: warstwa touch-sensing (RC/charge-time, baseline+próg+kalibracja dryfu;
- * ST STMTouch dla STM8L lub odtworzenie metody stocku) wystawiająca ten sam interfejs
- * (wciśnięcia +/-/MODE), albo rezygnacja z przycisków (sterowanie z HA — niewymagane).
+ * Pady dotykowe mają front-end poza MCU — MCU czyta zwykłe piny cyfrowe przez touch_scan()
+ * (PF0=MODE, PD4=+, PD5=−, aktywne niskim z pull-upem; potwierdzone na HW 2026-11-28).
+ * (Dawna notka o „RC-oscillator przez FUN_00e2b2” była błędna — to handler tiku RTC.)
  */
 #include "stm8l052.h"
 #include "config.h"

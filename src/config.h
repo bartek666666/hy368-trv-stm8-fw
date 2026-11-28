@@ -25,23 +25,18 @@
 #define LCD_DATA   0x08   /* PD3 (z RE, LSB-first) */
 #define LCD_CS     0x02   /* PD1 — ? do weryfikacji (strobe/CS) */
 
-/* ---- Przyciski — 3 szt., CYFROWE (z RE stocku 2026-11-28: f29f = IDR&maska) ----
- * KOREKTA: NIE PC0/1/3 (to było zgadywane), NIE pojemnościowe w MCU. Stock czyta
- * trzy bity cyfrowe, aktywne WYSOKIM (wciśnięty=1), z debounce, na DWÓCH portach:
- *   PF0 (GPIOF 0x01) — kod akcji stocku 0x04
- *   PD4 (GPIOD 0x10) — kod akcji 0x08
- *   PD5 (GPIOD 0x20) — kod akcji 0x10
- * ⚠️ Które = +/−/MODE: NIEzwalidowane (brak sygnału na HW — front-board/taśma, do
- * sprawdzenia analizatorem). Pojemniościowość (jeśli jest) robiona poza MCU; MCU widzi poziom. */
-#define BTN_PLUS_PORT  GPIOF
-#define BTN_PLUS_PIN   0x01   /* PF0 (przypisanie +/−/MODE do potwierdzenia na HW) */
-#define BTN_A_PORT     GPIOD
-#define BTN_A_PIN      0x10   /* PD4 */
-#define BTN_B_PORT     GPIOD
-#define BTN_B_PIN      0x20   /* PD5 */
-/* Placeholdery dla kompilacji buttons.c/main.c (touch_scan=0, więc nieaktywne).
- * Do przerobienia na realny odczyt PF0/PD4/PD5 (2 porty) gdy touch zwalidowany analizatorem. */
-#define BTN_PORT   GPIOC
+/* ---- Przyciski — 3 szt., CYFROWE, aktywne NISKIM z wewn. pull-upem ----
+ * RE stocku (f29f = IDR&maska; init: input pull-up + IRQ, tryb 0x60; akcja po puszczeniu)
+ * + mapowanie POTWIERDZONE NA HW 2026-11-28 (probe12). Front-end dotykowy jest poza MCU.
+ * Bez pull-upu linie wiszą na 0 (stąd wcześniejsze „nic”).
+ * Stock trzyma też PB6=HIGH i PC3=HIGH (cel nieznany — kopiujemy w touch_init). */
+#define BTN_MODE_PORT  GPIOF
+#define BTN_MODE_PIN   0x01   /* PF0 = zielony domek (kod akcji stocku 0x04) */
+#define BTN_PLUS_PORT  GPIOD
+#define BTN_PLUS_PIN   0x10   /* PD4 = "+" (0x08) */
+#define BTN_MINUS_PORT GPIOD
+#define BTN_MINUS_PIN  0x20   /* PD5 = "−" (0x10) */
+/* bity logiczne maski z touch_scan() (1 = wciśnięty), używane przez buttons.c */
 #define BTN_PLUS   0x01
 #define BTN_MINUS  0x02
 #define BTN_MODE   0x08

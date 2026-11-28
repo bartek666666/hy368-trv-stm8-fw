@@ -1,36 +1,40 @@
-/* touch.c — akwizycja pojemnościowych przycisków (3 pady).
+/* touch.c — odczyt 3 przycisków dotykowych (warstwa sprzętowa dla buttons.c).
  *
- * ⚠️ METODA NIEUSTALONA — feature opcjonalny (HA/automatyka działa bez przycisków, touch_scan=0).
+ * Front-end dotykowy jest POZA MCU — MCU widzi zwykłe poziomy cyfrowe, aktywne NISKIM.
+ * RE stocku: odczyt f29f = IDR & maska; init PF0/PD4/PD5 = input pull-up (+IRQ, tryb 0x60).
+ * Mapowanie potwierdzone na HW 2026-11-28 (probe12): MODE=PF0, PLUS=PD4, MINUS=PD5.
+ * Pull-up jest konieczny — bez niego linie wiszą na 0.
+ * (Wcześniejsze hipotezy „RI/COMP charge-time” były błędne: 0x514x to RTC, nie RI.)
  *
- * ❌ RETRAKCJA (2026-11-28): wcześniejszy opis „RC przez RI, rej. 0x514x" był BŁĘDNY —
- *    oparty na złej mapie rejestrów. Wg RM0031: **0x5140-0x516D = RTC** (nie RI!);
- *    RI jest pod 0x5430, COMP pod 0x5440. Funkcja 0xD5C0 (brana za „RI touch") to
- *    w rzeczywistości KOD RTC (unlock RTC_WPR=0x5159 kluczem 0xCA/0x53, czekanie na
- *    flagi synchronizacji w RTC_ISR=0x514C). `FUN_00f26b`(0x514D) = zapis rejestru RTC.
- *    probe9 dłubał w RTC — stąd brak reakcji na dotyk.
- * Realne RI (0x543x) i COMP (0x544x) są w stocku PRAWIE nieużywane (trafienia 0x5449
- *    to fałszywe — bajt 0x54 z adresu RAM 0x0254 w kodzie LCD). Czyli touch raczej NIE
- *    jest COMP/RI. Hipotezy do sprawdzenia: prosty GPIO charge-time na zwykłych pinach,
- *    albo odczyt przez EXTI (handler 0xE2B2 / IRQ4). Wymaga: poprawna mapa peryferiów
- *    STM8L052 + re-trace od obsługi przycisków (gdzie stock czyta stan +/-/MODE).
- *
- * Mapowanie -> przyciski: BTN_PLUS, BTN_MINUS, BTN_MODE (zielony domek).
+ * TODO: wybudzanie z active-halt przez EXTI na tych pinach (stock ma włączone IRQ).
  */
 #include "stm8l052.h"
 #include "config.h"
 #include "touch.h"
 
-/* TODO (sprzęt, osobna sesja): ustalić metodę akwizycji (NIE z zepsutej mapy RI!).
- * Znaleźć w stocku gdzie czytany jest stan 3 przycisków, prześledzić peryferium. */
+static void in_pullup(uint16_t port, uint8_t pin)
+{
+    P_DDR(port) &= (uint8_t)~pin;
+    P_CR1(port) |= pin;          /* pull-up */
+    P_CR2(port) &= (uint8_t)~pin; /* bez przerwania (na razie polling) */
+}
 
 void touch_init(void)
 {
-    /* placeholder — tu init COMP + RI (0x514x) + TIM + pomiar baseline */
+    in_pullup(BTN_MODE_PORT,  BTN_MODE_PIN);
+    in_pullup(BTN_PLUS_PORT,  BTN_PLUS_PIN);
+    in_pullup(BTN_MINUS_PORT, BTN_MINUS_PIN);
+
+    /* jak stock: PB6 i PC3 na stałe HIGH (cel nieznany — może enable płytki czołowej) */
+    P_DDR(GPIOB) |= 0x40; P_CR1(GPIOB) |= 0x40; P_ODR(GPIOB) |= 0x40;
+    P_DDR(GPIOC) |= 0x08; P_CR1(GPIOC) |= 0x08; P_ODR(GPIOC) |= 0x08;
 }
 
 uint8_t touch_scan(void)
 {
-    /* placeholder — tu: akwizycja każdej elektrody, porównanie z baseline+próg,
-     * zwróć maskę wciśniętych (BTN_PLUS/BTN_MINUS/BTN_MODE) */
-    return 0;
+    uint8_t m = 0;
+    if (!(P_IDR(BTN_PLUS_PORT)  & BTN_PLUS_PIN))  m |= BTN_PLUS;
+    if (!(P_IDR(BTN_MINUS_PORT) & BTN_MINUS_PIN)) m |= BTN_MINUS;
+    if (!(P_IDR(BTN_MODE_PORT)  & BTN_MODE_PIN))  m |= BTN_MODE;
+    return m;
 }

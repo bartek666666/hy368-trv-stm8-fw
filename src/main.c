@@ -40,10 +40,7 @@ static void gpio_init(void)
     /* Stall (PC2): wejście pływające */
     P_DDR(STALL_PORT) &= ~STALL_PIN;
     P_CR1(STALL_PORT) &= ~STALL_PIN;
-
-    /* Przyciski (GPIOC): wejścia z pull-up */
-    P_DDR(BTN_PORT) &= ~BTN_MASK;
-    P_CR1(BTN_PORT) |= BTN_MASK;
+    /* Przyciski (PF0/PD4/PD5) konfiguruje touch_init() */
 }
 
 /* --------- TIM4: przerwanie co 1 ms --------- */
