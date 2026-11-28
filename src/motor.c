@@ -176,18 +176,19 @@ void motor_service(void)
         else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
 
+    /* Jak OFW (be89/bf09): kraniec przy otwieraniu = pozycja max, przy zamykaniu = 0 — synchronizacja,
+     * nie błąd. Chowanie jest szybsze od wysuwania (skok mierzony przy wysuwaniu), więc kraniec otwarcia
+     * przychodzi „przed czasem” — dawniej retry -> E1 po BOOST (HW 2026-11-29).
+     * Cel 0% / 100% = jazda do krańca (szczelne zamknięcie, resynchronizacja przy każdym pełnym ruchu). */
     case ST_OPEN:
-        if (stalled) {                      /* stall przed celem = nieoczekiwany */
-            if (s_pos_ms + 150 < s_target_ms && s_retry < CAL_RETRY_MAX) {
-                s_retry++; start_move(ST_CLOSE);   /* cofnij i spróbuj ponownie */
-            } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); }
-        } else if (s_pos_ms >= s_target_ms) { s_retry = 0; enter_brake(); }
+        if (stalled) { s_pos_ms = g_cfg.valve_max_ms; s_retry = 0; enter_brake(); }
+        else if (s_pos_ms >= s_target_ms && s_target_ms < g_cfg.valve_max_ms) { s_retry = 0; enter_brake(); }
+        else if (s_run_ms > move_timeout_ms()) { s_pos_ms = s_target_ms; enter_brake(); }   /* bez krańca: przyjmij cel */
         break;
     case ST_CLOSE:
-        if (stalled && s_pos_ms > 150) {
-            if (s_retry < CAL_RETRY_MAX) { s_retry++; start_move(ST_OPEN); }
-            else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); }
-        } else if (s_pos_ms <= s_target_ms) { s_retry = 0; enter_brake(); }
+        if (stalled) { s_pos_ms = 0; s_retry = 0; enter_brake(); }
+        else if (s_pos_ms <= s_target_ms && s_target_ms) { s_retry = 0; enter_brake(); }
+        else if (s_run_ms > move_timeout_ms()) { s_pos_ms = s_target_ms; enter_brake(); }
         break;
 
     case ST_IDLE:
