@@ -18,6 +18,7 @@ typedef struct {
     uint8_t  sp_min;        /* 4: min. nastawa 5..15 °C */
     uint8_t  sp_max;        /* 5: max. nastawa 16..35 °C */
     uint8_t  boost_10s;     /* 6: czas BOOST ×10 s (10..90) */
+    uint8_t  descale_d;     /* 8: odkamienianie co N dni (1..14), 0 = wyłączone */
     uint8_t  flip;          /* 9: obrót ekranu 180° (0/1) */
     uint8_t  key_lock;      /* blokada klawiatury (stan trwały) */
     uint8_t  crc;           /* suma kontrolna */

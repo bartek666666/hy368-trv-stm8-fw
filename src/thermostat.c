@@ -16,7 +16,6 @@
 #define DEAD_X10  2      /* martwa strefa ±0.2 °C */
 #define MOVE_MIN  5      /* min. zmiana pozycji wyzwalająca ruch [%] */
 #define SILENCE_LIMIT 1800  /* [s] cisza HA -> failsafe (MANUAL->AUTO); ~30 min */
-#define DESCALE_INTERVAL 604800UL  /* [s] odkamienianie: pełny skok zaworu raz na 7 dni */
 
 /* --- detekcja otwartego okna (po spadku temperatury) --- */
 #define WIN_WINDOW_S   120   /* okno obserwacji trendu [s] */
@@ -96,8 +95,9 @@ void thermostat_task(void)
     if (s_silence < 60000) s_silence++;
     if (s_silence > SILENCE_LIMIT && s_mode == MODE_MANUAL_POS) s_mode = MODE_AUTO;
 
-    /* odkamienianie: co 7 dni pełny skok zaworu (gdy silnik wolny) — anti-calc + rekalibracja */
-    if (s_descale < DESCALE_INTERVAL) s_descale++;
+    /* odkamienianie: co g_cfg.descale_d dni pełny skok zaworu (gdy silnik wolny) — anti-calc + rekalibracja */
+    if (!g_cfg.descale_d) s_descale = 0;
+    else if (s_descale < (uint32_t)g_cfg.descale_d * 86400UL) s_descale++;
     else if (!motor_is_busy()) { s_descale = 0; motor_calibrate(); }
 
     /* BOOST: zawór otwarty do końca czasu (nadrzędny nad oknem i trybem) */

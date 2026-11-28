@@ -24,7 +24,7 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_FLIP, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -68,6 +68,10 @@ static void menu_render(void)
     case M_SPMAX: lcd_digit(2, 5); lcd_num2(g_cfg.sp_max, 0); lcd_icon(IC_DEGC); break;
     case M_BOOST: lcd_digit(2, 6); lcd_num2(g_cfg.boost_10s, 0); lcd_icon(IC_BOOST); break;   /* ×10 s */
     case M_VALVE: lcd_digit(2, 7); lcd_num2(motor_get_percent(), 0); lcd_icon(IC_VALVE); break;
+    case M_DESC:  lcd_digit(2, 8); lcd_icon(IC_VALVE);                              /* odkamienianie [dni] */
+                  if (g_cfg.descale_d) lcd_num2(g_cfg.descale_d, 0);
+                  else { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); }
+                  break;
     case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
@@ -116,6 +120,7 @@ static void menu_adj(int8_t d)
     case M_SPMIN: v = (int8_t)(g_cfg.sp_min + d); if (v >= 5 && v <= 15) g_cfg.sp_min = (uint8_t)v; break;
     case M_SPMAX: v = (int8_t)(g_cfg.sp_max + d); if (v >= 16 && v <= 35) g_cfg.sp_max = (uint8_t)v; break;
     case M_BOOST: v = (int8_t)(g_cfg.boost_10s + d * 10); if (v >= 10 && v <= 90) g_cfg.boost_10s = (uint8_t)v; break;
+    case M_DESC:  v = (int8_t)(g_cfg.descale_d + d); if (v >= 0 && v <= 14) g_cfg.descale_d = (uint8_t)v; break;
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
