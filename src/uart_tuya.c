@@ -36,6 +36,11 @@ static uint8_t s_net_joined = 0; /* sieć Zigbee dołączona (z CMD_NET_STATUS) 
 
 void uart_init(void)
 {
+    /* jak OFW: USART1 przemapowany na PA2 (TX) / PA3 (RX); domyślne PC3/PC2 kolidują
+     * z czujnikiem stall (PC2) i PC3 (stale HIGH w OFW) */
+    SYSCFG_RMPCR1 = (uint8_t)((SYSCFG_RMPCR1 & ~0x30) | 0x10);
+    P_ODR(GPIOA) |= 0x04; P_DDR(GPIOA) |= 0x04; P_CR1(GPIOA) |= 0x04;   /* PA2 TX: wyjście PP, idle HIGH */
+    P_DDR(GPIOA) &= (uint8_t)~0x08; P_CR1(GPIOA) |= 0x08;               /* PA3 RX: wejście z pull-upem */
     USART_BRR2 = UART_BRR2; USART_BRR1 = UART_BRR1;
     USART_CR2 = USART_CR2_TEN | USART_CR2_REN | USART_CR2_RIEN;
 }

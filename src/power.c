@@ -11,15 +11,17 @@ static volatile uint8_t s_wake_in = 0;   /* moduł zażądał uwagi (EXTI) */
 
 void power_init(void)
 {
-    /* WAKE_OUT (MCU->moduł): wyjście push-pull, spoczynek = wysoki (nieaktywny) */
+    /* WAKE_OUT (MCU->moduł, PB6): wyjście push-pull, spoczynek LOW jak OFW
+     * (polaryzacja wake niezweryfikowana — do sprawdzenia przy handshake) */
+    P_ODR(WAKE_OUT_PORT) &= (uint8_t)~WAKE_OUT_PIN;
     P_DDR(WAKE_OUT_PORT) |= WAKE_OUT_PIN;
     P_CR1(WAKE_OUT_PORT) |= WAKE_OUT_PIN;
-    P_ODR(WAKE_OUT_PORT) |= WAKE_OUT_PIN;        /* nieaktywny (wysoki) */
 
-    /* WAKE_IN (moduł->MCU): wejście z pull-up + przerwanie (zbocze opadające) */
-    P_DDR(WAKE_IN_PORT) &= ~WAKE_IN_PIN;
-    P_CR1(WAKE_IN_PORT) |=  WAKE_IN_PIN;         /* pull-up */
-    P_CR2(WAKE_IN_PORT) |=  WAKE_IN_PIN;         /* EXTI enable na tym pinie */
+    /* WAKE_IN (moduł->MCU, PB7): wejście float jak OFW. EXTI WYŁĄCZONE do czasu
+     * weryfikacji numeru IRQ (IRQ_WAKE_IN // ?) — złe przerwanie = skok w nieobsłużony wektor */
+    P_DDR(WAKE_IN_PORT) &= (uint8_t)~WAKE_IN_PIN;
+    P_CR1(WAKE_IN_PORT) &= (uint8_t)~WAKE_IN_PIN;
+    P_CR2(WAKE_IN_PORT) &= (uint8_t)~WAKE_IN_PIN;
     /* kierunek zbocza EXTI (opadające) -> rejestr EXTI_CRx // ? dobrać wg portu/pinu */
 
     /* RTC/active-halt time base dla głębokiego uśpienia -> // ? konfiguracja na sprzęcie

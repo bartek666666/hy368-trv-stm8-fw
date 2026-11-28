@@ -81,14 +81,22 @@
 /* UWAGA: VREFINT to ADC1_IN8 = kanał 8 (datasheet), czytany jak zwykły kanał (SQR3 bit0)
  * z max sample-time. Bit 0x20 w SQR1 NIE jest VREFINT (mylny trop ze stocku). */
 
-/* ---- TIM4 (8-bit basic timer, tick systemowy) base 0x52E0 (RM0031) ---- */
+/* ---- TIM4 (8-bit basic timer, tick systemowy) — układ STM8L (NIE STM8S!) ----
+ * Potwierdzone z OFW (PSCR/ARR @0x52E8/E9, kasowanie flagi @0x52E5). Wcześniejsze
+ * adresy STM8S (IER@E1, SR@E2, PSCR@E5, ARR@E6) => brak przerwania ticku (2026-11-28). */
 #define TIM4_CR1  _SFR(0x52E0)
-#define TIM4_IER  _SFR(0x52E1)
-#define TIM4_SR   _SFR(0x52E2)
-#define TIM4_EGR  _SFR(0x52E3)
-#define TIM4_CNTR _SFR(0x52E4)
-#define TIM4_PSCR _SFR(0x52E5)
-#define TIM4_ARR  _SFR(0x52E6)
+#define TIM4_CR2  _SFR(0x52E1)
+#define TIM4_SMCR _SFR(0x52E2)
+#define TIM4_DER  _SFR(0x52E3)
+#define TIM4_IER  _SFR(0x52E4)
+#define TIM4_SR   _SFR(0x52E5)   /* SR1 */
+#define TIM4_EGR  _SFR(0x52E6)
+#define TIM4_CNTR _SFR(0x52E7)
+#define TIM4_PSCR _SFR(0x52E8)
+#define TIM4_ARR  _SFR(0x52E9)
+
+/* ---- SYSCFG remap: USART1 na PA2(TX)/PA3(RX) jak OFW (RMPCR1[5:4]=01) ---- */
+#define SYSCFG_RMPCR1 _SFR(0x509E)
 #define TIM4_CR1_CEN 0x01
 #define TIM4_IER_UIE 0x01
 #define TIM4_SR_UIF  0x01

@@ -67,10 +67,11 @@
 
 /* ---- Linie wake modułu Zigbee (config TYZS5: oba aktywne NISKIM, lv:0) ---- */
 /* Numery GPIO STM8 do ustalenia z RE/schematu (// ?) — wolne piny GPIOB */
-#define WAKE_OUT_PORT GPIOB   /* ? MCU->moduł (odpowiada soc pin4) */
-#define WAKE_OUT_PIN  0x80    /* ? PB7 */
-#define WAKE_IN_PORT  GPIOB   /* ? moduł->MCU (odpowiada mcu pin5, EXTI) */
-#define WAKE_IN_PIN   0x40    /* ? PB6 */
+/* wg initu OFW (bf51): PB6 = wyjście (końcowo LOW), PB7 = wejście float + IRQ */
+#define WAKE_OUT_PORT GPIOB   /* MCU->moduł */
+#define WAKE_OUT_PIN  0x40    /* PB6 */
+#define WAKE_IN_PORT  GPIOB   /* moduł->MCU */
+#define WAKE_IN_PIN   0x80    /* PB7 */
 
 /* ---- UART (moduł Zigbee Tuya) ---- */
 #define UART_BAUD 9600u
