@@ -28,8 +28,7 @@ void adc_init(void)
 
     ADC_CR2 = ADC_CR2_NTC;               /* 0x87: bit7 + SMTP1=7 (config stocku) */
     ADC_CR3 = 0;
-    ADC_CR1 = ADC_CR1_RES10 | ADC_CR1_ADON;   /* 10-bit (jak stock) + power-on */
-    { uint16_t t; for (t = 0; t < 400; t++) nop(); }   /* tSTAB */
+    ADC_CR1 = ADC_CR1_RES10;             /* 10-bit (jak stock); ADON tylko na czas pomiaru */
 }
 
 /* Odczyt dowolnego kanału ADC (0-27). DMAOFF + START + poll EOC. */
@@ -74,10 +73,12 @@ static uint16_t med7(uint16_t *a)
 void ntc_sample(void)
 {
     uint16_t s[7]; uint8_t i;
+    ADC_CR1 = ADC_CR1_RES10 | ADC_CR1_ADON;          /* power-on ADC (tSTAB w czasie stabilizacji dzielnika) */
     ntc_power(1);                                    /* PE7 wysoki: zasil dzielnik NTC */
     { uint16_t t; for (t = 0; t < 4000; t++) nop(); }/* ustabilizuj dzielnik */
     for (i = 0; i < 7; i++) s[i] = adc_read(ADC_CH_NTC);
     ntc_power(0);                                    /* wyłącz zasilanie dzielnika */
+    ADC_CR1 = ADC_CR1_RES10;                         /* ADC off (oszczędność) */
     s_raw  = med7(s);
     s_temp = lut_to_temp(s_raw);
 }

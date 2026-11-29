@@ -7,10 +7,18 @@
 #include <stdint.h>
 #include "stm8l052.h"
 
-void power_init(void);
+extern volatile uint32_t g_ms;
+extern volatile uint16_t g_rtc_wakes;
+
+void power_init(void);          /* RTC wakeup 0,5 s + EXTI przycisków i WAKE_IN */
 void power_wake_module(void);   /* obudź moduł Zigbee przed wysyłką ramki UART */
-void power_idle(void);          /* uśpij CPU gdy bezczynnie (wait; docelowo active-halt) */
+uint8_t power_awake_hold(void); /* 1 = nie zasypiaj (WAKE_IN aktywny / świeże wybudzenie) */
+void power_sleep(void);         /* active-halt do RTC/EXTI, nadrabia g_ms */
 uint8_t power_module_awake_req(void); /* czy moduł prosił o uwagę (wake-in) */
-void    wake_in_isr(void) __interrupt(IRQ_WAKE_IN);
+void    rtc_isr(void) __interrupt(IRQ_RTC);
+void    exti0_isr(void) __interrupt(IRQ_EXTI0);
+void    exti4_isr(void) __interrupt(IRQ_EXTI4);
+void    exti5_isr(void) __interrupt(IRQ_EXTI5);
+void    wake_in_isr(void) __interrupt(IRQ_EXTI7);
 
 #endif

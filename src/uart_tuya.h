@@ -27,6 +27,7 @@ void uart_init(void);
 void uart_poll(void);
 void uart_rx_isr(void) __interrupt(IRQ_USART1_RX);
 void uart_request_report(void);   /* zaznacz do wysłania raport DP */
+uint8_t uart_idle(void);          /* 1 = można spać (brak ruchu na UART) */
 void uart_request_pairing(void);  /* każ modułowi wejść w tryb parowania (re-join) */
 uint8_t uart_net_joined(void);    /* 1 = moduł zgłasza dołączenie do sieci */
 

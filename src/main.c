@@ -83,11 +83,15 @@ static void wait_ms(uint16_t ms)
     while ((uint16_t)(g_ms - t0) < ms) { iwdg_kick(); wfi(); }
 }
 
-/* prosty harmonogram: zadanie co N ms */
+/* prosty harmonogram: zadanie co N ms. Z nadrabianiem, bo po uśpieniu g_ms skacze o 500 ms —
+ * zadania liczące wywołania (auto-blokada, recovery) nie zwalniają; zaległość > 10 okresów
+ * (np. przyciski co 20 ms) -> resynchronizacja zamiast serii wywołań. */
 static uint8_t due(uint32_t *last, uint16_t period)
 {
-    if ((uint16_t)(g_ms - *last) >= period) { *last = g_ms; return 1; }
-    return 0;
+    uint32_t lag = g_ms - *last;
+    if (lag < period) return 0;
+    if (lag > 10UL * period) *last = g_ms; else *last += period;
+    return 1;
 }
 
 void main(void)
@@ -100,13 +104,14 @@ void main(void)
     cfg_load();                    /* kalibracja, progi stall z EEPROM */
     diag_boot();                   /* licznik startów + przyczyna resetu (EEPROM 0x1040) */
     adc_init();
+    ntc_sample();                  /* pierwsza temperatura od razu (dalej co 10 s) */
     uart_init();
     lcd_init();
     motor_init();
     thermostat_init();
     faults_init();
-    power_init();
     touch_init();
+    power_init();                  /* po touch_init: ten kasuje CR2 przycisków (= EXTI) */
     tick_init();
     iwdg_init();
     enable_irq();
@@ -122,12 +127,17 @@ void main(void)
         iwdg_kick();
         uart_poll();                           /* obsługa ramek Tuya (ciągle) */
         if (due(&t_btn,   20))  buttons_poll();
-        if (due(&t_ntc, 1000))  ntc_sample();
+        if (due(&t_ntc,10000))  ntc_sample();      /* jak pełne wybudzenie OFW co 10 s */
         if (due(&t_th,  1000))  thermostat_task();
         if (due(&t_bat,10000))  battery_sample();
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
-        if (!motor_is_busy()) power_idle();     /* uśpij CPU gdy zawór nie jedzie */
+        if (!motor_is_busy()) {
+            if (ui_can_sleep() && buttons_idle() && uart_idle() && !power_awake_hold())
+                power_sleep();                 /* active-halt do RTC 0,5 s / przycisku / modułu */
+            else
+                wfi();                         /* czuwanie: tick 0,1 ms */
+        }
     }
 }

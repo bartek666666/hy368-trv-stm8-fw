@@ -12,4 +12,5 @@
 #define EV_LONG_MODE    6
 
 void buttons_poll(void);   /* co 20 ms */
+uint8_t buttons_idle(void);
 #endif

@@ -200,6 +200,12 @@ show:
     if (s_state != S_OFF) { lcd_on(); render(); }
 }
 
+/* 1 = ekran zgaszony, brak menu/kalibracji — UI nie potrzebuje ticku */
+uint8_t ui_can_sleep(void)
+{
+    return s_state == S_OFF && !lcd_is_on() && !g_cfg.lcd_always && !s_cal;
+}
+
 void ui_task(void)
 {
     uint8_t ph = motor_cal_phase();

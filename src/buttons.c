@@ -20,6 +20,12 @@ static const uint8_t k_mask[3]  = { BTN_PLUS, BTN_MINUS, BTN_MODE };
 static const uint8_t k_short[3] = { EV_SHORT_PLUS, EV_SHORT_MINUS, EV_SHORT_MODE };
 static const uint8_t k_lng[3]   = { EV_LONG_PLUS, EV_LONG_MINUS, EV_LONG_MODE };
 
+/* 1 = nic nie wciśnięte i stan ustalony (można spać; EXTI obudzi przy dotyku) */
+uint8_t buttons_idle(void)
+{
+    return !touch_scan() && !s_prev && !s_stable && !s_held[0] && !s_held[1] && !s_held[2];
+}
+
 void buttons_poll(void)
 {
     uint8_t cur = touch_scan(), i;                /* 1 = wciśnięty */

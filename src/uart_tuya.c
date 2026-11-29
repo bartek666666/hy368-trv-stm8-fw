@@ -19,6 +19,7 @@ static volatile uint8_t rxh=0, rxt=0;        /* pierścień */
 static uint8_t frame[RXBUF];
 static uint8_t flen=0;
 static uint8_t report_req=0;
+static volatile uint16_t s_rx_t=0;           /* g_ms ostatniego bajtu RX (czuwanie po ramce) */
 
 /* --- komendy Tuya --- */
 #define CMD_HEARTBEAT   0x00  /* moduł->MCU co ~15 s; MCU odpowiada (0x00 po restarcie, potem 0x01) */
@@ -50,6 +51,7 @@ void uart_rx_isr(void) __interrupt(IRQ_USART1_RX)
     uint8_t c = USART_DR;
     uint8_t nh = (uint8_t)(rxh+1); if (nh>=RXBUF) nh=0;
     if (nh != rxt) { rxb[rxh] = c; rxh = nh; }   /* drop przy przepełnieniu */
+    s_rx_t = (uint16_t)g_ms;
 }
 
 static void tx_byte(uint8_t b){ while(!(USART_SR & USART_SR_TXE)); USART_DR = b; }
@@ -91,6 +93,13 @@ static void report_all(void)
 }
 
 void uart_request_report(void){ report_req = 1; }
+
+/* 1 = UART bezczynny: nic do odebrania/wysłania, nadawanie skończone, 100 ms ciszy na linii */
+uint8_t uart_idle(void)
+{
+    if (rxt != rxh || flen || report_req || !(USART_SR & USART_SR_TC)) return 0;
+    return (uint16_t)((uint16_t)g_ms - s_rx_t) >= 100;
+}
 void uart_request_pairing(void){ send_frame(CMD_NET_RESET, 0, 0); } /* moduł wchodzi w re-join */
 uint8_t uart_net_joined(void){ return s_net_joined; }
 

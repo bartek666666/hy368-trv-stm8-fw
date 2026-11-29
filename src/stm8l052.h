@@ -110,6 +110,30 @@
 #define PWR_CSR1_PVDOF  0x40    /* flaga: =1 gdy VDD < próg PLS (POTWIERDZONE HW 2026-11-28 @VDD~2.9V) */
 #define PWR_CSR1_PVDIF  0x20    /* flaga przerwania PVD (nieużywana) */
 
+/* ---- uśpienie (RM0031; wartości jak OFW f18c/ebd6/ed0c/e174) ---- */
+#define PWR_CSR2_ULP   0x02     /* VREFINT wyłączony w halt (OFW f1f5(1)) */
+#define CLK_CRTCR    _SFR(0x50C1)   /* RTCDIV[7:5] RTCSEL[4:1] RTCSWBSY[0]; 0x10 = LSE/1 (OFW) */
+#define CLK_ECKCR    _SFR(0x50C6)   /* bit2 LSEON, bit3 LSERDY */
+#define CLK_ECKCR_LSEON  0x04
+#define CLK_ECKCR_LSERDY 0x08
+#define CLK_ICKCR_LSION  0x04
+#define CLK_ICKCR_LSIRDY 0x08
+#define RTC_CR1      _SFR(0x5148)   /* WUCKSEL[2:0]: 000 = RTCCLK/16 */
+#define RTC_CR2      _SFR(0x5149)   /* bit6 WUTIE, bit2 WUTE */
+#define RTC_ISR1     _SFR(0x514C)   /* bit2 WUTWF */
+#define RTC_ISR2     _SFR(0x514D)   /* bit2 WUTF (kasowanie zapisem 0) */
+#define RTC_WUTRH    _SFR(0x5154)
+#define RTC_WUTRL    _SFR(0x5155)
+#define RTC_WPR      _SFR(0x5159)   /* 0xCA, 0x53 = odblokuj; 0xFF = zablokuj */
+#define RTC_CR2_WUTE  0x04
+#define RTC_CR2_WUTIE 0x40
+#define RTC_ISR1_WUTWF 0x04
+#define RTC_ISR2_WUTF  0x04
+#define EXTI_CR1     _SFR(0x50A0)   /* piny 0..3, 2 bity/pin: 10 = zbocze opadające */
+#define EXTI_CR2     _SFR(0x50A1)   /* piny 4..7 */
+#define EXTI_SR1     _SFR(0x50A3)   /* flagi pinów 0..7, kasowanie zapisem 1 */
+#define halt()        __asm__("halt")
+
 /* ---- IWDG (independent watchdog) base 0x50E0 ---- */
 #define IWDG_KR  _SFR(0x50E0)
 #define IWDG_PR  _SFR(0x50E1)
@@ -121,7 +145,11 @@
 /* ---- numery przerwań (IRQ = idx_wektora - 2, z RE tablicy @0x8000) ---- */
 #define IRQ_TIM4_UPD 25
 #define IRQ_USART1_RX 28
-#define IRQ_WAKE_IN   8   /* ? EXTI linii WAKE_IN — zależny od portu/pinu, dobrać z RM0031 */
+#define IRQ_RTC       4   /* RTC wakeup (OFW e2b2) */
+#define IRQ_EXTI0     8   /* PF0 domek (OFW ea01) */
+#define IRQ_EXTI4    12   /* PD4 + (OFW e98d) */
+#define IRQ_EXTI5    13   /* PD5 − (OFW e9c7) */
+#define IRQ_EXTI7    15   /* PB7 WAKE_IN moduł->MCU (OFW eb76) */
 
 /* ---- intrinsics ---- */
 #define enable_irq()  __asm__("rim")
