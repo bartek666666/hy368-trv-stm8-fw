@@ -129,7 +129,7 @@ uint8_t motor_get_percent(void)
     if (!g_cfg.valve_max_ms) return 0;
     return (uint8_t)(((uint32_t)s_pos_ms * 100u) / g_cfg.valve_max_ms);
 }
-uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : ((s_state==ST_CAL_CLOSE || s_state==ST_HOME) ? 2 : 0); }
+uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : s_state==ST_CAL_CLOSE ? 2 : s_state==ST_HOME ? 3 : 0; }
 uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
 motor_fault_t motor_get_fault(void){ return s_fault; }
 void motor_clear_fault(void){ s_fault = MF_OK; if (s_state==ST_ERR) s_state=ST_IDLE; }

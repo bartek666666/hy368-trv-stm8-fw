@@ -210,9 +210,11 @@ void ui_task(void)
         if (++s_noop >= AUTOLOCK_T) { s_noop = 0; g_cfg.key_lock = 1; cfg_save(); uart_request_report(); }
     }
 
-    if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2 */
+    if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2; HOME: „--” + domek */
         s_cal = 1; lcd_on(); lcd_clear();
-        lcd_glyph(0, G_A); lcd_glyph(1, G_d); lcd_digit(2, ph); lcd_icon(IC_VALVE);
+        if (ph == 3) { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); lcd_icon(IC_HOME); }
+        else { lcd_glyph(0, G_A); lcd_glyph(1, G_d); lcd_digit(2, ph); }
+        lcd_icon(IC_VALVE);
         lcd_show();
         return;
     }
