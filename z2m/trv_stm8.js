@@ -14,14 +14,22 @@ const e = exposes.presets;
 const ea = exposes.access;
 
 // --- enumy zgodne z FW ---
-// DP_MODE (10): 0=AUTO (termostat autonomiczny), 1=MANUAL_POS (% otwarcia)
+// DP_MODE (10): 0=AUTO (termostat autonomiczny), 1=MANUAL_POS (% otwarcia), 2=OFF (zawór zamknięty);
+//   zapis 3 = „heat”: wyjście z OFF do AUTO, inaczej bez zmian (heat od BT nie wybija trybu ręcznego)
 // DP_FAULT (5): 0=OK, 1=stall nieoczekiwany (E1), 2=brak ruchu (E3)
+
+// climate system_mode dla HA / Better Thermostat: heat/off (HA nie zna 'manual')
+const systemMode = {
+    from: (v) => (v === 2 ? 'off' : 'heat'),
+    to: (v) => (v === 'off' ? tuya.enum(2) : tuya.enum(3)),
+};
+const controlMode = tuya.valueConverterBasic.lookup({auto: tuya.enum(0), manual: tuya.enum(1), off: tuya.enum(2)});
 
 const definition = {
     fingerprint: tuya.fingerprint('TS0601', ['_TZE200_trvstm8d']),
     model: 'TRV_STM8_DIY',
     vendor: 'DIY',
-    description: 'Głowica TRV na własnym firmware STM8L052 (reflash)',
+    description: 'Radiator valve (TRV) with custom STM8L052 firmware',
     // datapoints + magic packet + zapytanie o stan po announce; bez synchronizacji czasu
     // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat)
     extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true})],
@@ -30,58 +38,60 @@ const definition = {
         e.climate()
             .withLocalTemperature(ea.STATE)
             .withSetpoint('current_heating_setpoint', 5, 35, 0.5, ea.STATE_SET)
-            .withSystemMode(['auto', 'manual'], ea.STATE_SET,
-                'auto = termostat (reguluje sam); manual = sterowanie % otwarcia'),
+            .withSystemMode(['heat', 'off'], ea.STATE_SET,
+                'heat = valve controlled (own regulation or valve position); off = valve closed'),
+        e.enum('control_mode', ea.STATE_SET, ['auto', 'manual', 'off'])
+            .withDescription('auto = built-in regulation to setpoint; manual = valve position set externally (e.g. Better Thermostat); off = valve closed'),
         // nazwa 'valve_opening_degree' -> Better Thermostat rozpoznaje to jako TRV ze
         // sterowaniem zaworem (tryb "Direct Valve Based") i pisze tu wyliczony % (TPI/MPC).
         e.numeric('valve_opening_degree', ea.STATE_SET)
             .withUnit('%').withValueMin(0).withValueMax(100)
-            .withDescription('Pozycja zaworu 0-100% (główny kanał dla Better Thermostat Direct Valve Based)'),
+            .withDescription('Valve position 0-100% (main channel for Better Thermostat Direct Valve Based); writing switches to manual'),
         e.numeric('local_temperature_calibration', ea.STATE_SET)
             .withUnit('°C').withValueMin(-9).withValueMax(9).withValueStep(0.1)
-            .withDescription('Korekta temperatury (wspólna z menu 1 głowicy, zapisywana w pamięci)'),
+            .withDescription('Temperature offset (same as device menu 1, stored in EEPROM)'),
         e.numeric('proportional_band', ea.STATE_SET)
             .withUnit('°C').withValueMin(0.5).withValueMax(6).withValueStep(0.1)
-            .withDescription('Pasmo regulatora w trybie auto: tyle °C poniżej nastawy = zawór 100% (menu P)'),
+            .withDescription('Auto mode proportional band: this many °C below setpoint = valve 100% (menu P)'),
         e.binary('calibrate', ea.STATE_SET, 'ON', 'OFF')
-            .withDescription('Wyzwól rekalibrację skoku (bez restartu)'),
+            .withDescription('Start valve stroke calibration'),
         e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement', 'sensor'])
-            .withDescription('Stan błędu: stall/no_movement = E1 (silnik), sensor = E2 (NTC)'),
+            .withDescription('Fault: stall/no_movement = E1 (motor), sensor = E2 (NTC)'),
         e.child_lock(),
         e.binary('boost_heating', ea.STATE_SET, 'ON', 'OFF')
-            .withDescription('BOOST: zawór 100% na czas boost_time'),
+            .withDescription('BOOST: valve 100% for boost_time'),
         e.binary('window_detection', ea.STATE, 'ON', 'OFF')
-            .withDescription('Wykryto otwarte okno (zawór zamknięty) — detekcja po spadku temperatury'),
+            .withDescription('Open window detected (valve closed) - based on temperature drop'),
         e.numeric('window_open_time', ea.STATE_SET)
             .withUnit('min').withValueMin(0).withValueMax(60).withValueStep(5)
-            .withDescription('Okno: czas zamknięcia zaworu, 0 = detekcja wyłączona (menu 2)'),
+            .withDescription('Open window: valve closed for this time, 0 = detection off (menu 2)'),
         e.binary('auto_lock', ea.STATE_SET, 'ON', 'OFF')
-            .withDescription('Auto-blokada klawiatury po 10 min bez obsługi (menu 3)'),
+            .withDescription('Auto child lock after 10 min of inactivity (menu 3)'),
         e.numeric('min_temperature', ea.STATE_SET)
             .withUnit('°C').withValueMin(5).withValueMax(15).withValueStep(1)
-            .withDescription('Minimalna nastawa (menu 4)'),
+            .withDescription('Minimum setpoint (menu 4)'),
         e.numeric('max_temperature', ea.STATE_SET)
             .withUnit('°C').withValueMin(16).withValueMax(35).withValueStep(1)
-            .withDescription('Maksymalna nastawa (menu 5)'),
+            .withDescription('Maximum setpoint (menu 5)'),
         e.numeric('boost_time', ea.STATE_SET)
             .withUnit('s').withValueMin(100).withValueMax(900).withValueStep(100)
-            .withDescription('Czas BOOST (menu 6)'),
+            .withDescription('BOOST duration (menu 6)'),
         e.numeric('descale_interval', ea.STATE_SET)
             .withUnit('d').withValueMin(0).withValueMax(14).withValueStep(1)
-            .withDescription('Odkamienianie: pełny ruch zaworu co N dni, 0 = wyłączone (menu 8)'),
+            .withDescription('Anti-calcification: full valve stroke every N days, 0 = off (menu 8)'),
         e.binary('display_flip', ea.STATE_SET, 'ON', 'OFF')
-            .withDescription('Obrót ekranu o 180° (menu 9)'),
+            .withDescription('Rotate display 180° (menu 9)'),
         e.binary('display_always_on', ea.STATE_SET, 'ON', 'OFF')
-            .withDescription('Ekran stale włączony — diagnostyka, zużywa baterię (menu L)'),
+            .withDescription('Display always on - diagnostics, drains battery (menu L)'),
         e.numeric('motor_speed', ea.STATE_SET)
             .withUnit('%').withValueMin(10).withValueMax(90).withValueStep(10)
-            .withDescription('Prędkość silnika (wypełnienie PWM); mniej = ciszej i słabszy docisk; zmiana = kalibracja (menu n)'),
+            .withDescription('Motor speed (PWM duty); lower = quieter, weaker closing force; change starts calibration (menu n)'),
         e.numeric('stall_sensitivity', ea.STATE_SET)
             .withValueMin(3).withValueMax(30).withValueStep(1)
-            .withDescription('Kraniec = tyle kolejnych próbek zatrzymania silnika (domyślnie 9); więcej = mocniejszy docisk'),
+            .withDescription('End stop = this many consecutive motor-stopped samples (default 9); higher = stronger closing force'),
         e.battery(),
         e.numeric('battery_mv', ea.STATE).withUnit('mV')
-            .withDescription('Napięcie baterii (próg PVD, schodkowo)'),
+            .withDescription('Battery voltage (PVD thresholds, coarse steps)'),
     ],
     meta: {
         // [dpid, 'property', valueConverter] — zgodne z uart_tuya.h
@@ -96,8 +106,11 @@ const definition = {
             [7, 'stall_sensitivity', tuya.valueConverter.raw],            // DP_STALL_SENS
             [8, 'battery_mv', tuya.valueConverter.raw],                   // DP_BATT_MV
             [9, 'local_temperature_calibration', tuya.valueConverter.divideBy10], // DP_OFFSET ×10
-            [10, 'system_mode', tuya.valueConverterBasic.lookup({         // DP_MODE (enum)
-                auto: tuya.enum(0), manual: tuya.enum(1)})],
+            // DP_MODE: fz bierze PIERWSZY wpis z danym DP -> wpis bez klucza raportuje oba pola;
+            // zapis (tz) szuka po kluczu -> osobne wpisy system_mode / control_mode
+            [10, null, {from: (v) => ({system_mode: systemMode.from(v), control_mode: controlMode.from(v)})}],
+            [10, 'system_mode', systemMode],                              // heat/off dla HA/BT
+            [10, 'control_mode', controlMode],                            // auto/manual/off
             [11, 'proportional_band', tuya.valueConverter.divideBy10],    // DP_PBAND ×10
             // DP bool: FW raportuje typ 0x01 -> fz daje true/false, stąd onOff / lockUnlock
             [12, 'window_detection', tuya.valueConverter.onOff],          // DP_WINDOW (report)

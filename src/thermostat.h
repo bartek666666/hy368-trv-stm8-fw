@@ -3,7 +3,7 @@
 #define THERMOSTAT_H
 #include <stdint.h>
 
-typedef enum { MODE_AUTO = 0, MODE_MANUAL_POS = 1 } tmode_t;
+typedef enum { MODE_AUTO = 0, MODE_MANUAL_POS = 1, MODE_OFF = 2 } tmode_t;   /* OFF = zawór zamknięty, bez regulacji */
 
 void    thermostat_init(void);
 void    thermostat_task(void);              /* reguluje w AUTO (woła motor_set_percent) */

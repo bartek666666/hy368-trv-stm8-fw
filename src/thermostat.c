@@ -55,7 +55,13 @@ void thermostat_set_offset(int16_t off_x10)
     if (off_x10 < -90 || off_x10 > 90 || off_x10 == g_cfg.temp_corr_x10) return;
     g_cfg.temp_corr_x10 = (int8_t)off_x10; cfg_save();
 }
-void thermostat_set_mode(tmode_t m)         { s_mode = m; }
+void thermostat_set_mode(tmode_t m)
+{
+    if (m == s_mode) return;
+    s_mode = m;
+    if (m == MODE_OFF) { if (!s_boost) motor_set_percent(0); }   /* w BOOST: zamknie po BOOST */
+    else if (m == MODE_AUTO) s_last_pos = 255;                    /* wymuś nowe wyliczenie */
+}
 void thermostat_set_manual_pos(uint8_t pct)
 {
     s_mode = MODE_MANUAL_POS;
@@ -85,6 +91,7 @@ void thermostat_boost(uint8_t on)
     } else if (!on && s_boost) {
         s_boost = 0;
         if (s_mode == MODE_MANUAL_POS) motor_set_percent(s_pre_boost);   /* powrót do pozycji z HA */
+        else if (s_mode == MODE_OFF) motor_set_percent(0);
         else s_last_pos = 255;                                          /* AUTO: wymuś nowe wyliczenie */
     }
 }
@@ -104,6 +111,8 @@ void thermostat_task(void)
 
     /* BOOST: zawór otwarty do końca czasu (nadrzędny nad oknem i trybem) */
     if (s_boost) { if (--s_boost == 0) { s_boost = 1; thermostat_boost(0); } return; }
+
+    if (s_mode == MODE_OFF) return;       /* OFF: zawór zamknięty, bez okna i regulacji */
 
     /* detekcja otwartego okna po nagłym spadku temperatury (nadrzędna nad trybem) */
     if (g_cfg.win_min) {

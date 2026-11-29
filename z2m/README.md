@@ -33,7 +33,7 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 | 7  | stall_sensitivity (3–30 próbek) | value | set/report | |
 | 8  | battery_mv | value | report | |
 | 9  | local_temperature_calibration (×10, trwała) | value | set/report | 1 |
-| 10 | system_mode (auto/manual) | enum | set/report | |
+| 10 | system_mode (heat/off) + control_mode (auto/manual/off) | enum | set/report | |
 | 11 | proportional_band (×10) | value | set/report | P |
 | 12 | window_detection | bool | report | |
 | 13 | window_open_time (min, 0 = wył.) | value | set/report | 2 |
@@ -53,10 +53,10 @@ Wgrywanie konwertera bez restartu Z2M: MQTT `zigbee2mqtt/bridge/request/converte
 `{"name":"trv_stm8.js","code":"..."}`.
 
 ## Noty / do dostrojenia
-- **Tryb `manual` vs HA climate:** `withSystemMode(['auto','manual'])` zadziała w Z2M,
-  ale HA zna standardowo `off/heat/auto`. Jeśli encja climate ma pokazywać ładnie:
-  rozważ mapę `auto→'auto'`, `manual→'heat'` + sterowanie `position`, albo wyjmij
-  `system_mode` z `e.climate()` i zostaw jako osobny `e.enum('mode', ...)`.
+- **Tryby:** climate w HA ma `heat`/`off` (HA nie zna `manual`). DP10 = 0 AUTO, 1 MANUAL, 2 OFF;
+  zapis `heat` wysyła 3 = wyjście z OFF do AUTO, a w AUTO/MANUAL bez zmian (heat od BT nie wybija
+  sterowania zaworem). Pełny tryb widać/ustawia się w `control_mode`. OFF: zawór 0 %, „OFF” na LCD,
+  +/- na głowicy wraca do AUTO. Opisy encji w Z2M po angielsku.
 - **Better Thermostat — tryb „Direct Valve Based" (główny, najdokładniejszy):** BT sam
   liczy % otwarcia (algorytm Time Based / TPI / MPC v2 + zewn. czujnik) i pisze go do
   `number.<trv>_valve_opening_degree`. Dlatego DP 1 nosi tę nazwę — BT rozpoznaje po niej

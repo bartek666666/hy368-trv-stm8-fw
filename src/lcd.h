@@ -32,6 +32,7 @@
 #define G_L      0x0E   /* d e f */
 #define G_P     0x67
 #define G_n     0x15   /* c e g */
+#define G_F     0x47   /* a e f g */
 
 void    lcd_init(void);
 void    lcd_on(void);

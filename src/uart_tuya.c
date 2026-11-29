@@ -154,7 +154,10 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
         switch (dpid) {
             case DP_POSITION:  thermostat_set_manual_pos((uint8_t)val); break; /* -> MANUAL */
             case DP_TARGET:    thermostat_set_target((int16_t)val); break;      /* ×10 °C */
-            case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
+            case DP_MODE:      if (val <= MODE_OFF) thermostat_set_mode((tmode_t)val);       /* 0 auto, 1 manual, 2 off */
+                               else if (val == 3 && thermostat_get_mode() == MODE_OFF)      /* 3 = „heat” z HA/BT: */
+                                   thermostat_set_mode(MODE_AUTO);                           /* tylko wyjście z OFF */
+                               break;
             case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
             case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
             case DP_CALIBRATE: if (val) motor_calibrate(CAL_SRC_DP); break;   /* tylko „ON” (0 = nic) */

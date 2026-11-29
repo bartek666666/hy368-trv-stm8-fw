@@ -92,7 +92,11 @@ static void render(void)
 {
     lcd_clear();
     switch (s_state) {
-    case S_SETPT: if (!show_error()) lcd_temp(thermostat_get_target()); status_icons(); break;
+    case S_SETPT:
+        if (show_error()) ;
+        else if (thermostat_get_mode() == MODE_OFF) { lcd_digit(0, 0); lcd_glyph(1, G_F); lcd_glyph(2, G_F); }
+        else lcd_temp(thermostat_get_target());
+        status_icons(); break;
     case S_TEMP:  if (!show_error()) lcd_temp(thermostat_get_temp());   status_icons(); break;
     case S_MENU:  menu_render(); break;
     default: break;
@@ -198,6 +202,7 @@ void ui_event(uint8_t ev)
     case EV_SHORT_MINUS:
         if (s_state != S_SETPT) { s_state = S_SETPT; break; }   /* pierwsze dotknięcie tylko budzi */
         if (g_cfg.key_lock) { lock_feedback(); break; }
+        if (thermostat_get_mode() == MODE_OFF) thermostat_set_mode(MODE_AUTO);   /* +/- wyłącza OFF */
         thermostat_set_target((int16_t)(thermostat_get_target() + (ev == EV_SHORT_PLUS ? 5 : -5)));
         s_dirty = 1; uart_request_report();
         break;
