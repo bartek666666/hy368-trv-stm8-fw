@@ -3,16 +3,17 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x551u   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC 0x552u   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC_OLD 0x551u   /* układ bez valve_open_ms — migrowany w cfg_load() */
 cfg_t g_cfg;
 
-static uint8_t cfg_crc(const cfg_t *c)
+static uint8_t sum8(const uint8_t *p, uint8_t n)
 {
-    const uint8_t *p = (const uint8_t *)c;
-    uint8_t s = 0, i;
-    for (i = 0; i < sizeof(cfg_t) - 1; i++) s += p[i];
+    uint8_t s = 0;
+    while (n--) s += *p++;
     return s;
 }
+static uint8_t cfg_crc(const cfg_t *c) { return sum8((const uint8_t *)c, sizeof(cfg_t) - 1); }
 
 void cfg_defaults(void)
 {
@@ -33,6 +34,7 @@ void cfg_defaults(void)
     g_cfg.key_lock = 0;
     g_cfg.lcd_always = 0;
     g_cfg.motor_pwm = 90;                  /* jak OFW; mniej = ciszej, wolniej, słabszy docisk */
+    g_cfg.valve_open_ms = 0;
     g_cfg.crc = cfg_crc(&g_cfg);
 }
 
@@ -51,14 +53,21 @@ static void cfg_sanitize(void)
     if (g_cfg.flip > 1) g_cfg.flip = 1;
     if (g_cfg.lcd_always > 1) g_cfg.lcd_always = 0;
     if (g_cfg.key_lock > 1) g_cfg.key_lock = 0;
+    if (g_cfg.valve_open_ms < MIN_STROKE_MS || g_cfg.valve_open_ms > 60000) g_cfg.valve_open_ms = 0;
     if (g_cfg.motor_pwm < MOTOR_PWM_MIN || g_cfg.motor_pwm > MOTOR_PWM_MAX || g_cfg.motor_pwm % 10) g_cfg.motor_pwm = 90;
 }
 
 void cfg_load(void)
 {
     const cfg_t *e = (const cfg_t *)EEPROM_BASE;
+    const uint8_t *b = (const uint8_t *)EEPROM_BASE;
+    const uint8_t old_n = sizeof(cfg_t) - 2;          /* stary układ: bez valve_open_ms */
     g_cfg = *e;
-    if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg))
+    if (g_cfg.magic == CFG_MAGIC_OLD && b[old_n - 1] == sum8(b, old_n - 1)) {
+        g_cfg.magic = CFG_MAGIC;                      /* migracja: ustawienia zostają, czas otwarcia */
+        g_cfg.valve_open_ms = 0;                      /* zmierzy pierwsza kalibracja */
+        g_cfg.crc = cfg_crc(&g_cfg);
+    } else if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg))
         cfg_defaults();
     cfg_sanitize();
 }

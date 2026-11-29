@@ -10,7 +10,7 @@
 
 #define CAL_POS_REF 60000u   /* pozycja nadawana na krańcu otwarcia w kalibracji; zamykanie liczy w dół */
 
-typedef enum { ST_IDLE, ST_OPEN, ST_CLOSE, ST_CAL_CLOSE, ST_CAL_OPEN, ST_HOME, ST_BRAKE, ST_ERR } mstate_t;
+typedef enum { ST_IDLE, ST_OPEN, ST_CLOSE, ST_CAL_CLOSE, ST_CAL_OPEN, ST_CAL_OPEN2, ST_HOME, ST_BRAKE, ST_ERR } mstate_t;
 
 static volatile mstate_t s_state = ST_IDLE;
 static volatile uint16_t s_pos_ms   = 0;     /* pozycja: czas od pełnego zamknięcia */
@@ -24,6 +24,10 @@ static volatile uint8_t  s_pwm_sub  = 0;     /* 0..99: pozycja w okresie PWM (×
 static uint8_t  s_pwm_on   = 90;             /* ticki jazdy w okresie = wypełnienie % (g_cfg.motor_pwm) */
 static volatile uint16_t s_blank_t = 0;      /* blank rozruchu bieżącego ruchu (×0,1 ms, odliczany) */
 static uint8_t  s_tdiv = 0, s_tdiv_n = 1;     /* dzielnik taktu pozycji: 1 jedn. = s_tdiv_n ms */
+/* otwieranie jest szybsze od zamykania: pozycja (w jednostkach czasu zamykania) rośnie przy otwieraniu
+ * o valve_max_ms/valve_open_ms na jednostkę — Q8, reszta w akumulatorze */
+static uint16_t s_open_q8 = 256;
+static uint16_t s_acc8 = 0;
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
@@ -69,7 +73,11 @@ void motor_tick(void)
     s_run_ms++;                    /* mostek prowadzi motor_fast_tick() (PWM 0,1 ms) */
 
     /* pozycja */
-    if (s_dir_open) { if (s_pos_ms < 65000) s_pos_ms++; }
+    if (s_dir_open) {
+        s_acc8 += s_open_q8;
+        s_pos_ms += (uint8_t)(s_acc8 >> 8); s_acc8 &= 0xFF;
+        if (s_pos_ms > 65000) s_pos_ms = 65000;
+    }
     else { if (s_pos_ms) s_pos_ms--; }
 }
 
@@ -101,7 +109,12 @@ static void start_move(mstate_t st){
     s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_t = (uint16_t)inrush_blank_ms() * 10;
     s_pwm_on = g_cfg.motor_pwm;
     s_tdiv = 0; s_tdiv_n = (s_pwm_on >= 60) ? 1 : (s_pwm_on >= 30) ? 2 : 4;
-    s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN);
+    s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN || st == ST_CAL_OPEN2);
+    s_acc8 = 0; s_open_q8 = 256;
+    if (st == ST_OPEN && g_cfg.valve_open_ms && g_cfg.valve_max_ms) {
+        uint32_t q = ((uint32_t)g_cfg.valve_max_ms << 8) / g_cfg.valve_open_ms;
+        s_open_q8 = (q < 128) ? 128 : (q > 1024) ? 1024 : (uint16_t)q;   /* ×0,5..×4: poza = błędny pomiar */
+    }
     s_state = st; motor_en(1);
     s_moving = 1;
 }
@@ -111,10 +124,14 @@ void motor_set_percent(uint8_t pct)
     if (pct > 100) pct = 100;
     s_target_pct = pct;
     s_target_ms = (uint16_t)(((uint32_t)pct * g_cfg.valve_max_ms) / 100u);
+    /* 100 % = stop po pozycji, 2 % przed krańcem otwarcia (bez pchania w kraniec — przy celu 100 %
+     * głowica jeździła w tę i z powrotem, przy 99 % nie; HW 2026-11-29). 0 % dalej do krańca = szczelność. */
+    if (pct == 100) s_target_ms -= g_cfg.valve_max_ms / 50u;
 }
 
-/* kalibracja jak stock: najpierw do pełnego OTWARCIA (krańc/stall), potem do pełnego
- * ZAMKNIĘCIA — czas drugiej fazy = skok zaworu. Kończy zamknięty (pozycja 0). */
+/* kalibracja: jak stock do pełnego OTWARCIA (kraniec/stall), potem do pełnego ZAMKNIĘCIA — czas
+ * = skok zaworu (valve_max_ms); faza 3: znów do OTWARCIA — czas = valve_open_ms (chowanie szybsze).
+ * Kończy otwarty (pozycja max), dalej jazda do celu. */
 volatile uint8_t g_cal_src, g_cal_cnt;
 void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; start_move(ST_CAL_OPEN); }
 
@@ -123,17 +140,20 @@ void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); 
  * Brak kalibracji (pierwszy start) -> pełna auto-kalibracja skoku. */
 void motor_autostart(void)
 {
-    if (g_cfg.valve_max_ms >= 1000 && g_cfg.valve_max_ms <= 60000)
+    if (g_cfg.valve_max_ms >= 1000 && g_cfg.valve_max_ms <= 60000 && g_cfg.valve_open_ms)
         start_move(ST_HOME);
     else motor_calibrate(CAL_SRC_BOOT);
 }
 
 uint8_t motor_get_percent(void)
 {
+    uint16_t d;
     if (!g_cfg.valve_max_ms) return 0;
+    d = (s_pos_ms > s_target_ms) ? s_pos_ms - s_target_ms : s_target_ms - s_pos_ms;
+    if (s_state == ST_IDLE && d <= 50) return s_target_pct;   /* stoi u celu: raportuj cel (100 %, nie 98 %) */
     return (uint8_t)(((uint32_t)s_pos_ms * 100u) / g_cfg.valve_max_ms);
 }
-uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : s_state==ST_CAL_CLOSE ? 2 : s_state==ST_HOME ? 3 : 0; }
+uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : s_state==ST_CAL_CLOSE ? 2 : s_state==ST_CAL_OPEN2 ? 3 : s_state==ST_HOME ? 4 : 0; }
 uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
 motor_fault_t motor_get_fault(void){ return s_fault; }
 void motor_clear_fault(void){ s_fault = MF_OK; if (s_state==ST_ERR) s_state=ST_IDLE; }
@@ -168,13 +188,22 @@ void motor_service(void)
         if (stalled) {
             uint16_t stroke = (uint16_t)(CAL_POS_REF - s_pos_ms);
             s_pos_ms = 0;                              /* zamknięty = pozycja referencyjna 0 */
-            if (stroke >= MIN_STROKE_MS) {             /* realny skok -> zapisz kalibrację */
+            if (stroke >= MIN_STROKE_MS) {             /* realny skok -> faza 3: czas otwarcia */
                 g_cfg.valve_max_ms = stroke;
-                cfg_save();
-                enter_brake();
+                start_move(ST_CAL_OPEN2);
             } else {                                   /* stall za wcześnie = fałszywy (opór/osad) */
                 s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR;
             }
+        } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        break;
+    case ST_CAL_OPEN2:   /* faza 3: z zamknięcia do oporu = pełne otwarcie; czas jazdy = valve_open_ms */
+        if (stalled) {
+            if (s_run_ms >= MIN_STROKE_MS) {
+                g_cfg.valve_open_ms = s_run_ms;
+                s_pos_ms = g_cfg.valve_max_ms;
+                cfg_save();
+                enter_brake();
+            } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR; }
         } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
     case ST_HOME:        /* dojazd do zamknięcia -> pozycja referencyjna 0 */

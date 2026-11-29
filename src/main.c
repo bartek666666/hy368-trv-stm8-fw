@@ -102,7 +102,6 @@ void main(void)
     clock_init();
     gpio_init();
     cfg_load();                    /* kalibracja, progi stall z EEPROM */
-    diag_boot();                   /* licznik startów + przyczyna resetu (EEPROM 0x1040) */
     adc_init();
     ntc_sample();                  /* pierwsza temperatura od razu (dalej co 10 s) */
     uart_init();
@@ -121,6 +120,8 @@ void main(void)
     ui_lamp_test();
     wait_ms(2000);
     { uint8_t cd; for (cd = STARTUP_CD; cd; cd--) { ui_show_ad(cd); wait_ms(1000); } }
+    diag_boot();                   /* licznik startów + przyczyna resetu (EEPROM 0x1040); dopiero po ~7 s —
+                                      zapis tuż po włożeniu baterii (drgające styki) kasował słowo diag */
     motor_autostart();
     uart_request_report();         /* stan po starcie (moduł w sieci nie zgłosi się sam) */
 

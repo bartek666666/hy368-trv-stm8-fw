@@ -14,7 +14,7 @@ void    motor_set_percent(uint8_t pct);  /* cel otwarcia 0..100 */
 uint8_t motor_get_percent(void);
 void    motor_calibrate(uint8_t src);   /* src: CAL_SRC_* (diagnostyka, czytane przez SWIM) */     /* rekalibracja skoku w locie */
 uint8_t motor_is_busy(void);
-uint8_t motor_cal_phase(void);   /* 0 = brak, 1/2 = kalibracja otwieranie/zamykanie ("Ad 1/2"), 3 = dojazd do zamknięcia (HOME) */
+uint8_t motor_cal_phase(void);   /* 0 = brak, 1/2/3 = kalibracja otwieranie/zamykanie/otwieranie ("Ad 1/2/3"), 4 = dojazd do zamknięcia (HOME) */
 motor_fault_t motor_get_fault(void);
 void    motor_clear_fault(void);
 
