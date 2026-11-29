@@ -119,14 +119,22 @@ static void start_move(mstate_t st){
     s_moving = 1;
 }
 
-void motor_set_percent(uint8_t pct)
+/* cel w jednostkach czasu z % i AKTUALNEGO skoku — przeliczany też po kalibracji: cel ze starego
+ * (dłuższego) skoku był > valve_max_ms -> jazda w kraniec, stall, znowu jazda (drgania po kalibracji) */
+static void target_update(void)
 {
-    if (pct > 100) pct = 100;
-    s_target_pct = pct;
+    uint8_t pct = s_target_pct;
     s_target_ms = (uint16_t)(((uint32_t)pct * g_cfg.valve_max_ms) / 100u);
     /* 100 % = stop po pozycji, 2 % przed krańcem otwarcia (bez pchania w kraniec — przy celu 100 %
      * głowica jeździła w tę i z powrotem, przy 99 % nie; HW 2026-11-29). 0 % dalej do krańca = szczelność. */
     if (pct == 100) s_target_ms -= g_cfg.valve_max_ms / 50u;
+}
+
+void motor_set_percent(uint8_t pct)
+{
+    if (pct > 100) pct = 100;
+    s_target_pct = pct;
+    target_update();
 }
 
 /* kalibracja: jak stock do pełnego OTWARCIA (kraniec/stall), potem do pełnego ZAMKNIĘCIA — czas
@@ -202,6 +210,7 @@ void motor_service(void)
                 g_cfg.valve_open_ms = s_run_ms;
                 s_pos_ms = g_cfg.valve_max_ms;
                 cfg_save();
+                target_update();                       /* nowy skok -> przelicz cel */
                 enter_brake();
             } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR; }
         } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
