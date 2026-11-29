@@ -21,20 +21,36 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 - Jeśli po reflashu urządzenie już jest sparowane, wystarczy reinterview; jak nie —
   sparuj normalnie (nasz FW odpowiada na komendy product/heartbeat).
 
-## Mapa DP (zgodna z firmware)
-| DP | encja | typ | kierunek |
-|----|-------|-----|----------|
-| 1  | valve_opening_degree (%) | value | set/report |
-| 2  | local_temperature (×10) | value | report |
-| 3  | current_heating_setpoint (×10) | value | set/report |
-| 4  | battery (%) | value | report |
-| 5  | fault (none/stall/no_movement) | enum | report |
-| 6  | calibrate (trigger) | bool | set |
-| 7  | stall_threshold | value | set |
-| 8  | battery_mv | value | report |
-| 9  | local_temperature_calibration (offset ×10) | value | set |
-| 10 | system_mode (auto/manual) | enum | set |
-| 11 | proportional_band (×10) | value | set |
+## Mapa DP (zgodna z firmware, `fw/src/uart_tuya.h`)
+| DP | encja | typ | kierunek | menu |
+|----|-------|-----|----------|------|
+| 1  | valve_opening_degree (%) | value | set/report | 7 (podgląd) |
+| 2  | local_temperature (×10, z korektą) | value | report | |
+| 3  | current_heating_setpoint (×10) | value | set/report | |
+| 4  | battery (%) | value | report | |
+| 5  | fault (none/stall/no_movement/sensor) | enum | report | |
+| 6  | calibrate (trigger) | bool | set | Ad |
+| 7  | stall_sensitivity (3–30 próbek) | value | set/report | |
+| 8  | battery_mv | value | report | |
+| 9  | local_temperature_calibration (×10, trwała) | value | set/report | 1 |
+| 10 | system_mode (auto/manual) | enum | set/report | |
+| 11 | proportional_band (×10) | value | set/report | P |
+| 12 | window_detection | bool | report | |
+| 13 | window_open_time (min, 0 = wył.) | value | set/report | 2 |
+| 16 | child_lock | bool | set/report | długie − |
+| 17 | boost_heating | bool | set/report | długie + |
+| 18 | auto_lock | bool | set/report | 3 |
+| 19 / 20 | min/max_temperature (°C) | value | set/report | 4 / 5 |
+| 21 | boost_time (s) | value | set/report | 6 |
+| 22 | descale_interval (dni, 0 = wył.) | value | set/report | 8 |
+| 23 | display_flip | bool | set/report | 9 |
+| 24 | display_always_on | bool | set/report | L |
+| 25 | motor_speed (60–90 %) | value | set/report | n |
+
+Raporty: **stan** (DP 1–5, 8, 10, 12, 16, 17) po zdarzeniach i po końcu ruchu; **ustawienia**
+(DP 7, 9, 11, 13, 18–25) po starcie, po zapytaniu modułu (0x08) i po zmianie (z HA lub menu).
+Wgrywanie konwertera bez restartu Z2M: MQTT `zigbee2mqtt/bridge/request/converter/save`
+`{"name":"trv_stm8.js","code":"..."}`.
 
 ## Noty / do dostrojenia
 - **Tryb `manual` vs HA climate:** `withSystemMode(['auto','manual'])` zadziała w Z2M,

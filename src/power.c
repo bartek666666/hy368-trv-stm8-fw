@@ -71,10 +71,14 @@ void power_init(void)
 /* obudź moduł: ściągnij WAKE_OUT w stan niski na chwilę, daj modułowi wstać przed TX */
 void power_wake_module(void)
 {
+    /* moduł budzi się zboczem opadającym (HW 2026-11-29: przy stale niskim PB6 po starcie raporty
+     * ginęły, po wybudzeniu z przycisku — HIGH->LOW — dochodziły): zawsze impuls HIGH -> LOW */
     volatile uint16_t i;
-    uint8_t k, n = (P_ODR(WAKE_OUT_PORT) & WAKE_OUT_PIN) ? 20 : 1;   /* był HIGH: moduł mógł spać */
-    P_ODR(WAKE_OUT_PORT) &= ~WAKE_OUT_PIN;      /* aktywny (niski) */
-    for (k = 0; k < n; k++) {                   /* ~1 ms na krok; 20 ms po wybudzeniu modułu */
+    uint8_t k;
+    P_ODR(WAKE_OUT_PORT) |= WAKE_OUT_PIN;
+    for (i = 0; i < 4000; i++) nop();           /* ~1 ms HIGH */
+    P_ODR(WAKE_OUT_PORT) &= ~WAKE_OUT_PIN;      /* zbocze = wybudzenie */
+    for (k = 0; k < 20; k++) {                  /* ~20 ms na start modułu */
         IWDG_KR = IWDG_KEY_REFRESH;
         for (i = 0; i < 4000; i++) nop();
     }

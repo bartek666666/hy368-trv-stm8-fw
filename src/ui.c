@@ -24,7 +24,7 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_SPEED, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -57,9 +57,10 @@ static void menu_render(void)
     lcd_icon(IC_SET);
     lcd_icon(IC_MINUS); lcd_icon(IC_PLUS); lcd_icon(IC_HOME);      /* podpisy pól (zmiana / dalej) */
     switch (s_item) {
-    case M_CORR:  lcd_digit(2, 1);
-                  if (g_cfg.temp_corr < 0) { lcd_glyph(0, G_MINUS); lcd_digit(1, (uint8_t)(-g_cfg.temp_corr)); }
-                  else lcd_digit(1, (uint8_t)g_cfg.temp_corr);
+    case M_CORR:  lcd_digit(2, 1);                                                  /* −9,0..+9,0 °C */
+                  { int8_t c = g_cfg.temp_corr_x10; uint8_t a = (uint8_t)(c < 0 ? -c : c);
+                    if (c < 0) lcd_glyph(0, G_MINUS);
+                    lcd_digit(1, (uint8_t)(a / 10)); if (a % 10 >= 5) lcd_icon(IC_HALF); }
                   lcd_icon(IC_DEGC); break;
     case M_WIN:   lcd_digit(2, 2); lcd_icon(IC_WINDOW);
                   if (g_cfg.win_min) lcd_num2(g_cfg.win_min, 0);
@@ -77,6 +78,9 @@ static void menu_render(void)
     case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
     case M_LCD:   lcd_glyph(2, G_L); lcd_digit(1, g_cfg.lcd_always); break;          /* stałe podświetlenie */
     case M_SPEED: lcd_glyph(2, G_n); lcd_num2(g_cfg.motor_pwm, 0); break;             /* prędkość silnika [%] */
+    case M_PBAND: lcd_glyph(2, G_P); lcd_digit(1, (uint8_t)(g_cfg.pband_x10 / 10));   /* pasmo regulatora °C */
+                  if (g_cfg.pband_x10 % 10 >= 5) lcd_icon(IC_HALF);
+                  lcd_icon(IC_DEGC); break;
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
     case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
@@ -109,6 +113,7 @@ static void menu_exit(void)
     cfg_save(); s_dirty = 0;
     if (g_cfg.motor_pwm != s_pwm0) { s_pwm0 = g_cfg.motor_pwm; motor_calibrate(CAL_SRC_SPEED); }   /* skok w czasie zależy od prędkości */
     uart_request_report();
+    uart_request_settings();
     s_state = S_SETPT;
 }
 
@@ -116,7 +121,9 @@ static void menu_adj(int8_t d)
 {
     int8_t v;
     switch (s_item) {
-    case M_CORR:  v = (int8_t)(g_cfg.temp_corr + d); if (v >= -9 && v <= 9) g_cfg.temp_corr = v; break;
+    case M_CORR:  { int16_t c = g_cfg.temp_corr_x10;                     /* krok 0,5 °C (wartość z HA -> do siatki) */
+                    c = (int16_t)(c / 5 * 5 + d * 5);
+                    if (c >= -90 && c <= 90) g_cfg.temp_corr_x10 = (int8_t)c; } break;
     case M_WIN:   if (d > 0) { g_cfg.win_min = g_cfg.win_min ? (uint8_t)(g_cfg.win_min + 5) : 5;
                                if (g_cfg.win_min > 60) g_cfg.win_min = 60; }
                   else g_cfg.win_min = (g_cfg.win_min <= 5) ? 0 : (uint8_t)(g_cfg.win_min - 5);
@@ -129,6 +136,7 @@ static void menu_adj(int8_t d)
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
     case M_LCD:   g_cfg.lcd_always ^= 1; break;
     case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= 60 && v <= 90) g_cfg.motor_pwm = (uint8_t)v; break;
+    case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
     case M_PAIR:  s_act ^= 1; break;

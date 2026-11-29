@@ -18,14 +18,12 @@
 #define SILENCE_LIMIT 1800  /* [s] cisza HA -> failsafe (MANUAL->AUTO); ~30 min */
 
 /* --- detekcja otwartego okna (po spadku temperatury) --- */
-#define WIN_WINDOW_S   120   /* okno obserwacji trendu [s] */
-#define WIN_DROP_X10   5     /* spadek >=0.5 °C w oknie => okno otwarte */
+#define WIN_WINDOW_S   180   /* okno obserwacji trendu [s] */
+#define WIN_DROP_X10   10    /* spadek >=1,0 °C w oknie => okno otwarte (NTC skacze co 0,5 °C — 1 skok to szum) */
 #define WIN_REOPEN_X10 3     /* wzrost >=0.3 °C od minimum => okno zamknięte */
 
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
-static int16_t s_offset  = 0;     /* korekta z HA (do zewn. czujnika) */
-static uint8_t s_pband   = 20;    /* pasmo proporcjonalne ×10 °C (domyślnie 2.0) */
 static uint8_t s_last_pos = 0;
 static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
 static uint32_t s_descale = 0;    /* [s] licznik do odkamieniania */
@@ -39,9 +37,8 @@ static uint8_t  s_pre_boost = 0;  /* pozycja zaworu sprzed BOOST (tryb MANUAL_PO
 void thermostat_init(void)
 {
     thermostat_set_target((int16_t)g_cfg.last_setpoint * 5);   /* ×2 -> ×10, failsafe z EEPROM, w granicach min/max */
-    if (g_cfg.pband_x10 >= 5 && g_cfg.pband_x10 <= 60) s_pband = g_cfg.pband_x10;
-    s_offset = 0;
     s_mode   = MODE_AUTO;
+    s_win_ref = s_win_min = thermostat_get_temp();   /* odniesienie okna = pierwszy pomiar, nie stałe 20 °C */
 }
 
 void thermostat_set_target(int16_t t_x10)
@@ -52,7 +49,12 @@ void thermostat_set_target(int16_t t_x10)
     s_target = t_x10;
     g_cfg.last_setpoint = (uint8_t)(t_x10 / 5);
 }
-void thermostat_set_offset(int16_t off_x10) { s_offset = off_x10; }
+/* korekta temperatury z HA (wspólna z menu 1, trwała); zapis tylko przy zmianie — BT może pisać często */
+void thermostat_set_offset(int16_t off_x10)
+{
+    if (off_x10 < -90 || off_x10 > 90 || off_x10 == g_cfg.temp_corr_x10) return;
+    g_cfg.temp_corr_x10 = (int8_t)off_x10; cfg_save();
+}
 void thermostat_set_mode(tmode_t m)         { s_mode = m; }
 void thermostat_set_manual_pos(uint8_t pct)
 {
@@ -60,7 +62,7 @@ void thermostat_set_manual_pos(uint8_t pct)
     if (s_boost) s_pre_boost = pct;            /* w trakcie BOOST: zapamiętaj, ustaw po BOOST */
     else motor_set_percent(pct);
 }
-void thermostat_set_pband(uint8_t pb_x10)   { if (pb_x10>=5 && pb_x10<=60){ s_pband=pb_x10; g_cfg.pband_x10=pb_x10; } }
+void thermostat_set_pband(uint8_t pb_x10)   { if (pb_x10>=5 && pb_x10<=60 && pb_x10 != g_cfg.pband_x10){ g_cfg.pband_x10=pb_x10; cfg_save(); } }
 int16_t thermostat_get_target(void)         { return s_target; }
 tmode_t thermostat_get_mode(void)           { return s_mode; }
 void    thermostat_notify_rx(void)          { s_silence = 0; }  /* HA żyje — reset failsafe */
@@ -71,7 +73,7 @@ void    thermostat_set_window_enable(uint8_t en)
     else    { g_cfg.win_min = 0; s_window = 0; }
     cfg_save();
 }
-int16_t thermostat_get_temp(void)  { return (int16_t)(ntc_get_temp() + (int16_t)g_cfg.temp_corr * 10); }
+int16_t thermostat_get_temp(void)  { return (int16_t)(ntc_get_temp() + g_cfg.temp_corr_x10); }
 uint8_t thermostat_boost_active(void) { return s_boost != 0; }
 
 void thermostat_boost(uint8_t on)
@@ -125,15 +127,15 @@ void thermostat_task(void)
 
     if (s_mode != MODE_AUTO) return;      /* MANUAL: pozycja sterowana przez HA/BT */
 
-    eff = thermostat_get_temp() + s_offset;   /* temperatura efektywna (×10): NTC + korekta + offset HA */
+    eff = thermostat_get_temp();          /* temperatura efektywna (×10): NTC + korekta (menu 1 / HA) */
     err = s_target - eff;                 /* >0 = za zimno */
 
     if (err > -DEAD_X10 && err < DEAD_X10)
         return;                           /* martwa strefa — trzymaj pozycję (quasi-PI) */
 
     if (err <= 0)             pos = 0;                      /* ciepło -> zamknij */
-    else if (err >= s_pband)  pos = 100;                    /* daleko -> pełne */
-    else                      pos = (int16_t)((err * 100) / s_pband);
+    else if (err >= g_cfg.pband_x10) pos = 100;             /* daleko -> pełne */
+    else                      pos = (int16_t)((err * 100) / g_cfg.pband_x10);
 
     /* kwantyzacja: ruszaj tylko gdy skrajność albo zmiana >= MOVE_MIN */
     d = pos - (int16_t)s_last_pos; if (d < 0) d = -d;

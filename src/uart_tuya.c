@@ -14,13 +14,13 @@
 #include "uart_tuya.h"
 
 #define RXBUF 48
-#define TXBUF 72   /* raport_all: 4×(4+4) + 6×(4+1) = 62 B (było 48 = przepełnienie) */
 
 static volatile uint8_t rxb[RXBUF];
 static volatile uint8_t rxh=0, rxt=0;        /* pierścień */
 static uint8_t frame[RXBUF];
 static uint8_t flen=0;
 static uint8_t report_req=0;
+static uint8_t settings_req=1;               /* ustawienia po starcie */
 static volatile uint16_t s_rx_t=0;           /* g_ms ostatniego bajtu RX (czuwanie po ramce) */
 
 /* --- komendy Tuya Zigbee (dispatch OFW bac8, nadawanie c95a) --- */
@@ -82,29 +82,61 @@ static uint8_t put_dp_val(uint8_t *b, uint8_t dpid, uint8_t type, uint32_t val, 
     return 4+vlen;
 }
 
+/* Raport DP w kawałkach: moduł nie potwierdzał ramek z 65 B / 87 B danych (HW 2026-11-29),
+ * 62 B przechodziło — więc ramka najwyżej DP_CHUNK B danych, reszta w kolejnej */
+#define DP_CHUNK 48
+static uint8_t s_txb[DP_CHUNK + 8];
+static uint8_t s_txn;
+static void dp_flush(uint8_t cmd){ if (s_txn) { send_own(cmd, s_txb, s_txn); s_txn = 0; } }
+static void dp_add(uint8_t cmd, uint8_t dpid, uint8_t type, uint32_t val, uint8_t vlen)
+{
+    if (s_txn + 4 + vlen > DP_CHUNK) dp_flush(cmd);
+    s_txn += put_dp_val(s_txb + s_txn, dpid, type, val, vlen);
+}
+
 static void report_all(void)
 {
-    uint8_t buf[TXBUF]; uint8_t n=0;
-    n += put_dp_val(buf+n, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)thermostat_get_temp(), 4);
-    n += put_dp_val(buf+n, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_target(), 4);
-    n += put_dp_val(buf+n, DP_POSITION,   0x02, motor_get_percent(), 4);
-    n += put_dp_val(buf+n, DP_BATTERY,    0x02, battery_get_pct(), 4);
-    n += put_dp_val(buf+n, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
-    n += put_dp_val(buf+n, DP_WINDOW,     0x01, thermostat_window_open(), 1);
-    n += put_dp_val(buf+n, DP_NET,        0x01, s_net_joined, 1);
-    n += put_dp_val(buf+n, DP_FAULT,      0x04, ntc_fault() ? 3 : (uint8_t)motor_get_fault(), 1);
-    n += put_dp_val(buf+n, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
-    n += put_dp_val(buf+n, DP_BOOST,      0x01, thermostat_boost_active(), 1);
-    send_own(s_report_cmd, buf, n);
+    uint8_t c = s_report_cmd;
     s_report_cmd = CMD_DP_REPORT;
+    dp_add(c, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)thermostat_get_temp(), 4);
+    dp_add(c, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_target(), 4);
+    dp_add(c, DP_POSITION,   0x02, motor_get_percent(), 4);
+    dp_add(c, DP_BATTERY,    0x02, battery_get_pct(), 4);
+    dp_add(c, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
+    dp_add(c, DP_WINDOW,     0x01, thermostat_window_open(), 1);
+    dp_add(c, DP_FAULT,      0x04, ntc_fault() ? 3 : (uint8_t)motor_get_fault(), 1);
+    dp_add(c, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
+    dp_add(c, DP_BOOST,      0x01, thermostat_boost_active(), 1);
+    dp_add(c, DP_BATT_MV,    0x02, battery_get_mv(), 4);
+    dp_flush(c);
+}
+
+/* ustawienia z menu — rzadko (start, zapytanie modułu, zmiana), żeby nie mielić radia */
+static void report_settings(void)
+{
+    const uint8_t c = CMD_DP_REPORT;
+    dp_add(c, DP_OFFSET,    0x02, (uint32_t)(int32_t)g_cfg.temp_corr_x10, 4);
+    dp_add(c, DP_PBAND,     0x02, g_cfg.pband_x10, 4);
+    dp_add(c, DP_WIN_TIME,  0x02, g_cfg.win_min, 4);
+    dp_add(c, DP_STALL_SENS,0x02, g_cfg.stall_debounce, 4);
+    dp_add(c, DP_SP_MIN,    0x02, g_cfg.sp_min, 4);
+    dp_add(c, DP_SP_MAX,    0x02, g_cfg.sp_max, 4);
+    dp_add(c, DP_BOOST_T,   0x02, (uint16_t)g_cfg.boost_10s * 10, 4);
+    dp_add(c, DP_DESCALE,   0x02, g_cfg.descale_d, 4);
+    dp_add(c, DP_SPEED,     0x02, g_cfg.motor_pwm, 4);
+    dp_add(c, DP_AUTOLOCK,  0x01, g_cfg.autolock, 1);
+    dp_add(c, DP_FLIP,      0x01, g_cfg.flip, 1);
+    dp_add(c, DP_LCD_ON,    0x01, g_cfg.lcd_always, 1);
+    dp_flush(c);
 }
 
 void uart_request_report(void){ report_req = 1; }
+void uart_request_settings(void){ settings_req = 1; }
 
 /* 1 = UART bezczynny: nic do odebrania/wysłania, nadawanie skończone, 100 ms ciszy na linii */
 uint8_t uart_idle(void)
 {
-    if (rxt != rxh || flen || report_req || !(USART_SR & USART_SR_TC)) return 0;
+    if (rxt != rxh || flen || report_req || settings_req || !(USART_SR & USART_SR_TC)) return 0;
     return (uint16_t)((uint16_t)g_ms - s_rx_t) >= 100;
 }
 void uart_request_pairing(void){ static const uint8_t b = 0x01; s_net_joined = 0; send_own(CMD_NET_CONFIG, &b, 1); }   /* jak OFW c9be */
@@ -113,30 +145,42 @@ uint8_t uart_net_joined(void){ return s_net_joined; }
 /* obsługa pojedynczego DP przychodzącego (set) */
 static void handle_dp_set(const uint8_t *p, uint8_t len)
 {
-    uint8_t i=0;
+    uint8_t i=0, set=0;                     /* set = zmieniono ustawienie z menu -> raport ustawień */
     while (i+4 <= len) {
-        uint8_t dpid=p[i], type=p[i+1], vlen=p[i+3];
+        uint8_t dpid=p[i], vlen=p[i+3];
         const uint8_t *v=&p[i+4];
         uint32_t val=0; uint8_t k;
         for (k=0;k<vlen && k<4;k++) val=(val<<8)|v[k];
         switch (dpid) {
             case DP_POSITION:  thermostat_set_manual_pos((uint8_t)val); break; /* -> MANUAL */
             case DP_TARGET:    thermostat_set_target((int16_t)val); break;      /* ×10 °C */
-            case DP_OFFSET:    thermostat_set_offset((int16_t)val); break;      /* korekta */
             case DP_MODE:      thermostat_set_mode((tmode_t)(val & 1)); break;
-            case DP_PBAND:     thermostat_set_pband((uint8_t)val); cfg_save(); break;
-            case DP_WINDOW_EN: thermostat_set_window_enable((uint8_t)val); break;
-            case DP_PAIRING:   if (val) uart_request_pairing(); break;   /* tylko „ON” */
             case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
             case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
             case DP_CALIBRATE: if (val) motor_calibrate(CAL_SRC_DP); break;   /* tylko „ON” (0 = nic) */
-            case DP_STALL_THR: g_cfg.stall_thresh=(uint16_t)val;
-                               if(val>>8) g_cfg.stall_debounce=(uint8_t)(val>>8);
-                               cfg_save(); break;
+            /* ustawienia (poza zakresem = bez zmian; raport zwrotny pokaże stan faktyczny) */
+            case DP_OFFSET:    thermostat_set_offset((int16_t)(int32_t)val); set=1; break;
+            case DP_PBAND:     thermostat_set_pband((uint8_t)val); set=1; break;
+            case DP_STALL_SENS: if (val>=3 && val<=30) g_cfg.stall_debounce=(uint8_t)val; set=1; break;
+            case DP_WIN_TIME:  if (val==0 || (val>=5 && val<=60)) { g_cfg.win_min=(uint8_t)val;
+                                   if (!val) thermostat_set_window_enable(0); } set=1; break;
+            case DP_AUTOLOCK:  g_cfg.autolock = val ? 1 : 0; set=1; break;
+            case DP_SP_MIN:    if (val>=5 && val<=15) g_cfg.sp_min=(uint8_t)val; set=1; break;
+            case DP_SP_MAX:    if (val>=16 && val<=35) g_cfg.sp_max=(uint8_t)val; set=1; break;
+            case DP_BOOST_T:   if (val>=100 && val<=900) g_cfg.boost_10s=(uint8_t)(val/100*10); set=1; break;
+            case DP_DESCALE:   if (val<=14) g_cfg.descale_d=(uint8_t)val; set=1; break;
+            case DP_FLIP:      g_cfg.flip = val ? 1 : 0; set=1; break;
+            case DP_LCD_ON:    g_cfg.lcd_always = val ? 1 : 0; set=1; break;
+            case DP_SPEED:     if (val>=60 && val<=90 && !(val%10) && val!=g_cfg.motor_pwm) {
+                                   g_cfg.motor_pwm=(uint8_t)val; cfg_save(); motor_calibrate(CAL_SRC_SPEED); }
+                               set=1; break;
             default: break;
         }
-        (void)type;
         i += 4+vlen;
+    }
+    if (set) {
+        thermostat_set_target(thermostat_get_target());   /* nowe min/max przytnij nastawę */
+        cfg_save(); uart_request_settings();
     }
     s_report_cmd = CMD_DP_RESP;              /* stan po komendzie -> 0x05 (OFW c6ec) */
     uart_request_report();
@@ -174,7 +218,7 @@ static void dispatch(void)
             if (len >= 1 && data[0] == 1) s_net_joined = 1;
             break;
         case CMD_QUERY_STATE:               /* moduł prosi o stan */
-            uart_request_report();
+            uart_request_report(); uart_request_settings();
             break;
         default: break;                     /* 0x03 (odp. na parowanie), 0x24 czas, inne: milcz */
     }
@@ -203,4 +247,5 @@ void uart_poll(void)
     /* OFW raportuje tylko po „dołączony” (0x02), ale po restarcie samego MCU moduł już w sieci
      * nie powtarza stanu — więc raport zawsze; poza siecią moduł go odrzuca */
     if (report_req) { report_req=0; report_all(); }
+    else if (settings_req) { settings_req=0; report_settings(); }   /* osobną ramką, po stanie */
 }

@@ -3,7 +3,7 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x550u   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC 0x551u   /* zmieniany przy zmianie układu cfg_t */
 cfg_t g_cfg;
 
 static uint8_t cfg_crc(const cfg_t *c)
@@ -18,12 +18,11 @@ void cfg_defaults(void)
 {
     g_cfg.magic = CFG_MAGIC;
     g_cfg.valve_max_ms = 0;                /* 0 = nieskalibrowany -> autostart robi pełną kalibrację */
-    g_cfg.stall_thresh = STALL_THRESH_DEF;
     g_cfg.stall_debounce = STALL_DEBOUNCE_DEF;
     g_cfg.last_setpoint = 40;              /* 20.0 °C ×2 */
     g_cfg.last_percent = 0;
     g_cfg.pband_x10 = 20;                  /* 2.0 °C */
-    g_cfg.temp_corr = 0;
+    g_cfg.temp_corr_x10 = 0;
     g_cfg.win_min = 20;
     g_cfg.autolock = 0;
     g_cfg.sp_min = 5;
@@ -40,7 +39,9 @@ void cfg_defaults(void)
 /* wartości spoza zakresu -> domyślne dla danego pola (np. po uszkodzeniu) */
 static void cfg_sanitize(void)
 {
-    if (g_cfg.temp_corr < -9 || g_cfg.temp_corr > 9) g_cfg.temp_corr = 0;
+    if (g_cfg.temp_corr_x10 < -90 || g_cfg.temp_corr_x10 > 90) g_cfg.temp_corr_x10 = 0;
+    if (g_cfg.stall_debounce < 3 || g_cfg.stall_debounce > 30) g_cfg.stall_debounce = STALL_DEBOUNCE_DEF;
+    if (g_cfg.pband_x10 < 5 || g_cfg.pband_x10 > 60) g_cfg.pband_x10 = 20;
     if (g_cfg.win_min != 0 && (g_cfg.win_min < 5 || g_cfg.win_min > 60)) g_cfg.win_min = 20;
     if (g_cfg.autolock > 1) g_cfg.autolock = 0;
     if (g_cfg.sp_min < 5 || g_cfg.sp_min > 15) g_cfg.sp_min = 5;

@@ -6,13 +6,12 @@
 typedef struct {
     uint16_t magic;         /* znacznik ważności */
     uint16_t valve_max_ms;  /* czas pełnego skoku (kalibracja) */
-    uint16_t stall_thresh;  /* próg detekcji stall */
-    uint8_t  stall_debounce;/* liczba próbek */
+    uint8_t  stall_debounce;/* kraniec = tyle kolejnych próbek PC2=1 w przerwach PWM (3..30, DP7) */
     uint8_t  last_setpoint; /* ostatnia docelowa temp ×2 (failsafe) */
     uint8_t  last_percent;  /* ostatnia pozycja % */
     uint8_t  pband_x10;     /* pasmo proporcjonalne regulatora ×10 °C */
     /* menu ustawień (jak oryginał HY368) */
-    int8_t   temp_corr;     /* 1: korekta temperatury −9..+9 °C */
+    int8_t   temp_corr_x10; /* 1: korekta temperatury −9,0..+9,0 °C (×10; menu co 0,5, HA co 0,1) */
     uint8_t  win_min;       /* 2: okno — czas zamknięcia 5..60 min, 0 = detekcja wyłączona */
     uint8_t  autolock;      /* 3: auto-blokada po 10 min bez obsługi (0/1) */
     uint8_t  sp_min;        /* 4: min. nastawa 5..15 °C */

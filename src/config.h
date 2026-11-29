@@ -84,7 +84,6 @@
 
 /* ---- Parametry sterowania (domyślne, nadpisywalne z HA / EEPROM) ---- */
 #define STALL_DEBOUNCE_DEF   9     /* kolejne próbki stall co 0,1 ms (≈0,9 ms, jak stock) */
-#define STALL_THRESH_DEF     50    /* próg (jednostka zależna od czujnika) */
 #define MOTOR_PWM_PERIOD      90   /* ~0x5a ticków — z RE */
 #define CAL_RETRY_MAX         3    /* ponowienia przy błędzie ruchu */
 #define MIN_STROKE_MS      1000    /* min. sensowny skok [ms]; krótszy = fałszywy stall */
