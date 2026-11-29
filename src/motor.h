@@ -24,6 +24,7 @@ void    motor_clear_fault(void);
 #define CAL_SRC_RESET   3   /* menu „A” (reset fabryczny) */
 #define CAL_SRC_DP      4   /* DP_CALIBRATE z Zigbee/HA */
 #define CAL_SRC_DESCALE 5   /* odkamienianie */
+#define CAL_SRC_SPEED   6   /* zmiana prędkości w menu „n” */
 extern volatile uint8_t g_cal_src, g_cal_cnt;
 
 #endif

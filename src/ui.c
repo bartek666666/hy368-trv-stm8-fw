@@ -24,10 +24,11 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_SPEED, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
+static uint8_t  s_pwm0;                       /* prędkość przy wejściu do menu (zmiana -> kalibracja) */
 static uint16_t s_idle, s_noop;
 
 static void status_icons(void)
@@ -75,6 +76,7 @@ static void menu_render(void)
                   break;
     case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
     case M_LCD:   lcd_glyph(2, G_L); lcd_digit(1, g_cfg.lcd_always); break;          /* stałe podświetlenie */
+    case M_SPEED: lcd_glyph(2, G_n); lcd_num2(g_cfg.motor_pwm, 0); break;             /* prędkość silnika [%] */
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
     case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
@@ -105,6 +107,7 @@ static void menu_exit(void)
 {
     thermostat_set_target(thermostat_get_target());   /* przytnij do nowych granic min/max */
     cfg_save(); s_dirty = 0;
+    if (g_cfg.motor_pwm != s_pwm0) { s_pwm0 = g_cfg.motor_pwm; motor_calibrate(CAL_SRC_SPEED); }   /* skok w czasie zależy od prędkości */
     uart_request_report();
     s_state = S_SETPT;
 }
@@ -125,6 +128,7 @@ static void menu_adj(int8_t d)
     case M_DESC:  v = (int8_t)(g_cfg.descale_d + d); if (v >= 0 && v <= 14) g_cfg.descale_d = (uint8_t)v; break;
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
     case M_LCD:   g_cfg.lcd_always ^= 1; break;
+    case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= 60 && v <= 90) g_cfg.motor_pwm = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
     case M_PAIR:  s_act ^= 1; break;
@@ -140,7 +144,7 @@ static void menu_event(uint8_t ev)
     case EV_LONG_MODE:   menu_exit(); break;
     case EV_SHORT_MODE:
         if (s_item == M_RESET && s_rst == 0) {                 /* reset fabryczny + rekalibracja */
-            cfg_defaults(); cfg_save();
+            cfg_defaults(); cfg_save(); s_pwm0 = g_cfg.motor_pwm;
             thermostat_set_target((int16_t)g_cfg.last_setpoint * 5);
             motor_calibrate(CAL_SRC_RESET); menu_exit(); return;
         }
@@ -177,7 +181,7 @@ void ui_event(uint8_t ev)
         break;
     case EV_LONG_MODE:
         if (g_cfg.key_lock) { lock_feedback(); break; }
-        s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88;
+        s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88; s_pwm0 = g_cfg.motor_pwm;
         break;
     case EV_SHORT_MODE:
         s_state = (s_state == S_SETPT) ? S_TEMP : S_SETPT;

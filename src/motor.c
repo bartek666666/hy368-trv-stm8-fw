@@ -21,6 +21,7 @@ static volatile uint8_t  s_brake_ms = 0;
 static volatile uint8_t  s_moving   = 0;     /* 1 = mostek prowadzony przez motor_fast_tick() */
 static volatile uint8_t  s_dir_open = 0;     /* kierunek bieżącego ruchu (1 = otwieranie) */
 static volatile uint8_t  s_pwm_sub  = 0;     /* 0..99: pozycja w okresie PWM (×0,1 ms) */
+static uint8_t  s_pwm_on   = 90;             /* ticki jazdy w okresie = wypełnienie % (g_cfg.motor_pwm) */
 static uint8_t  s_blank_ms = 60;              /* blank rozruchu bieżącego ruchu */
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
@@ -42,7 +43,7 @@ static void bridge_set(uint8_t pat){ P_ODR(MOT_PORT) = (uint8_t)((P_ODR(MOT_PORT
 #define PAT_CLOSE_ON  (MOT_IN0 | MOT_IN1)             /* 0x03: trzpień się wysuwa */
 #define PAT_CLOSE_OFF (MOT_IN0 | MOT_IN1 | MOT_IN3)   /* 0x0B: przerwa + próbka PC2 */
 #define PWM_PERIOD  100   /* ×0,1 ms = 10 ms (OFW: 100 ticków ~0,104 ms) */
-#define PWM_ON       90   /* 90% jazdy, ostatnie 10 ticków = przerwa z próbkowaniem */
+#define PWM_SAMPLE   10   /* próbkuj PC2 tylko w pierwszych 10 tickach przerwy (silnik jeszcze nie zwolnił) */
 static void motor_en(uint8_t on){ if(on) P_ODR(MOT_PORT)|=MOT_EN; else P_ODR(MOT_PORT)&=~MOT_EN; }
 
 /* blank rozruchu: ignoruj stall przez N ms (prąd rozruchowy); dłużej przy słabej baterii */
@@ -81,9 +82,9 @@ void motor_fast_tick(void)
     else            { on_pat = PAT_CLOSE_ON; off_pat = PAT_CLOSE_OFF; }
     if (s_run_ms < s_blank_ms) { bridge_set(on_pat); s_pwm_sub = 0; return; }
     if (++s_pwm_sub >= PWM_PERIOD) s_pwm_sub = 0;
-    if (s_pwm_sub < PWM_ON) { bridge_set(on_pat); return; }
+    if (s_pwm_sub < s_pwm_on) { bridge_set(on_pat); return; }
     bridge_set(off_pat);
-    if (s_stall_cnt == 0xFF) return;
+    if (s_stall_cnt == 0xFF || s_pwm_sub >= s_pwm_on + PWM_SAMPLE) return;
     if (P_IDR(STALL_PORT) & STALL_PIN) {
         if (++s_stall_cnt >= g_cfg.stall_debounce) s_stall_cnt = 0xFF;   /* flaga stall (zatrzaśnięta) */
     } else {
@@ -95,6 +96,7 @@ static void enter_brake(void){ s_moving = 0; bridge_brake(); s_brake_ms = 30; s_
 static void start_move(mstate_t st){
     s_moving = 0;                                   /* ISR nie rusza mostka w trakcie zmiany */
     s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_ms = inrush_blank_ms();
+    s_pwm_on = g_cfg.motor_pwm;
     s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN);
     s_state = st; motor_en(1);
     s_moving = 1;
