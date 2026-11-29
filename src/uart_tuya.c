@@ -1,5 +1,7 @@
-/* uart_tuya.c — Tuya MCU serial (55 AA, 9600 8N1): parser RX, dispatch komend/DP, TX.
- * Format ramki: 55 AA | wersja | komenda | len(hi,lo) | dane[] | suma.
+/* uart_tuya.c — Tuya MCU serial, wariant **Zigbee** (9600 8N1): parser RX, dispatch komend/DP, TX.
+ * Ramka (RE OFW 2026-11-29, RX e086 / TX bc9f, c95a):
+ *   55 AA | 02 | seq(hi,lo) | komenda | len(hi,lo) | dane[] | suma (bajty od 0x55, mod 256)
+ * Odpowiedź na ramkę modułu niesie jej seq; ramki z inicjatywy MCU — własny licznik.
  */
 #include "stm8l052.h"
 #include "config.h"
@@ -21,19 +23,20 @@ static uint8_t flen=0;
 static uint8_t report_req=0;
 static volatile uint16_t s_rx_t=0;           /* g_ms ostatniego bajtu RX (czuwanie po ramce) */
 
-/* --- komendy Tuya --- */
-#define CMD_HEARTBEAT   0x00  /* moduł->MCU co ~15 s; MCU odpowiada (0x00 po restarcie, potem 0x01) */
-#define CMD_PRODUCT     0x01  /* moduł pyta o product info; MCU zwraca JSON */
-#define CMD_WORKMODE    0x02  /* moduł pyta o tryb pracy; MCU zwraca puste (moduł sam zarządza siecią) */
-#define CMD_NET_STATUS  0x03  /* moduł->MCU: stan sieci Zigbee */
-#define CMD_NET_RESET   0x04  /* MCU->moduł: reset sieci / wejdź w parowanie (// ? do weryfikacji na module) */
-#define CMD_DP_SET      0x06  /* moduł->MCU: ustaw DP */
-#define CMD_DP_REPORT   0x07  /* MCU->moduł: raport DP */
-#define CMD_QUERY_STATE 0x08  /* moduł->MCU: podaj wszystkie DP */
-#define CMD_TIME        0x1C  /* czas — ignorujemy (FW bezczasowy) */
+/* --- komendy Tuya Zigbee (dispatch OFW bac8, nadawanie c95a) --- */
+#define FRAME_VER       0x02
+#define CMD_PRODUCT     0x01  /* moduł->MCU: product info; MCU odpowiada JSON */
+#define CMD_NET_STATUS  0x02  /* moduł->MCU: stan sieci (1 B: 0 brak, 1 dołączony); MCU: pusta odp. */
+#define CMD_NET_CONFIG  0x03  /* MCU->moduł: 1 B 0x01 = wejdź w parowanie (moduł odsyła 0x03) */
+#define CMD_DP_SET      0x04  /* moduł->MCU: ustaw DP (bez odpowiedzi, potem raport 0x05) */
+#define CMD_DP_RESP     0x05  /* MCU->moduł: raport DP po komendzie 0x04 */
+#define CMD_DP_REPORT   0x06  /* MCU->moduł: raport DP z własnej inicjatywy */
+#define CMD_QUERY_STATE 0x08  /* moduł->MCU: zapytanie o stan -> raport 0x06 */
+#define CMD_TIME        0x24  /* czas — ignorujemy (FW bezczasowy) */
 
-static uint8_t s_first_hb = 1;   /* pierwszy heartbeat po restarcie */
-static uint8_t s_net_joined = 0; /* sieć Zigbee dołączona (z CMD_NET_STATUS) */
+static uint8_t  s_net_joined = 0; /* sieć Zigbee dołączona (z CMD_NET_STATUS) */
+static uint16_t s_seq = 0;        /* licznik seq ramek MCU */
+static uint8_t  s_report_cmd = CMD_DP_REPORT;
 
 void uart_init(void)
 {
@@ -56,18 +59,21 @@ void uart_rx_isr(void) __interrupt(IRQ_USART1_RX)
 
 static void tx_byte(uint8_t b){ while(!(USART_SR & USART_SR_TXE)); USART_DR = b; }
 
-static void send_frame(uint8_t cmd, const uint8_t *data, uint8_t len)
+static void send_frame(uint8_t cmd, uint16_t seq, const uint8_t *data, uint8_t len)
 {
     uint8_t sum, i;
-    uint8_t hdr[6] = {0x55,0xAA,0x00,cmd,0x00,len};
+    uint8_t hdr[8];
+    hdr[0]=0x55; hdr[1]=0xAA; hdr[2]=FRAME_VER; hdr[3]=(uint8_t)(seq>>8); hdr[4]=(uint8_t)seq;
+    hdr[5]=cmd; hdr[6]=0; hdr[7]=len;
     power_wake_module();                     /* obudź moduł Zigbee przed transmisją */
     sum=0;
-    for (i=0;i<6;i++){ tx_byte(hdr[i]); sum+=hdr[i]; }
+    for (i=0;i<8;i++){ tx_byte(hdr[i]); sum+=hdr[i]; }
     for (i=0;i<len;i++){ tx_byte(data[i]); sum+=data[i]; }
     tx_byte(sum);
 }
+static void send_own(uint8_t cmd, const uint8_t *data, uint8_t len){ send_frame(cmd, ++s_seq, data, len); }
 
-/* zbuduj DP (bool/value) do bufora */
+/* zbuduj DP (bool/value) do bufora: dpid, typ, len(hi,lo), wartość big-endian */
 static uint8_t put_dp_val(uint8_t *b, uint8_t dpid, uint8_t type, uint32_t val, uint8_t vlen)
 {
     uint8_t i;
@@ -89,7 +95,8 @@ static void report_all(void)
     n += put_dp_val(buf+n, DP_FAULT,      0x04, ntc_fault() ? 3 : (uint8_t)motor_get_fault(), 1);
     n += put_dp_val(buf+n, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
     n += put_dp_val(buf+n, DP_BOOST,      0x01, thermostat_boost_active(), 1);
-    send_frame(CMD_DP_REPORT, buf, n);
+    send_own(s_report_cmd, buf, n);
+    s_report_cmd = CMD_DP_REPORT;
 }
 
 void uart_request_report(void){ report_req = 1; }
@@ -100,7 +107,7 @@ uint8_t uart_idle(void)
     if (rxt != rxh || flen || report_req || !(USART_SR & USART_SR_TC)) return 0;
     return (uint16_t)((uint16_t)g_ms - s_rx_t) >= 100;
 }
-void uart_request_pairing(void){ send_frame(CMD_NET_RESET, 0, 0); } /* moduł wchodzi w re-join */
+void uart_request_pairing(void){ static const uint8_t b = 0x01; s_net_joined = 0; send_own(CMD_NET_CONFIG, &b, 1); }   /* jak OFW c9be */
 uint8_t uart_net_joined(void){ return s_net_joined; }
 
 /* obsługa pojedynczego DP przychodzącego (set) */
@@ -131,55 +138,60 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
         (void)type;
         i += 4+vlen;
     }
+    s_report_cmd = CMD_DP_RESP;              /* stan po komendzie -> 0x05 (OFW c6ec) */
     uart_request_report();
 }
 
-/* product info w formacie Tuya: {"p":"<product key>","v":"<wersja MCU>","m":0} */
-static const char PRODUCT_JSON[] = "{\"p\":\"trvstm8diy000000\",\"v\":\"1.0.0\",\"m\":0}";
+/* product info jak OFW ({"p":"ckud7u2l","v":"2.0.0"}): moduł zgłasza _TZE200_<PID> —
+ * własny PID = własny fingerprint w Z2M (produkcyjne głowice: _TZE200_cwnjrr72) */
+static const char PRODUCT_JSON[] = "{\"p\":\"trvstm8d\",\"v\":\"2.0.0\"}";
 
 static void dispatch(void)
 {
-    uint8_t cmd = frame[3];
-    uint8_t len = frame[5];                 /* len_lo (ramki <256 B) */
-    const uint8_t *data = &frame[6];
+    uint16_t seq = ((uint16_t)frame[3] << 8) | frame[4];
+    uint8_t cmd = frame[5];
+    uint8_t len = frame[7];                 /* len_lo (len_hi = 0 sprawdzone w parserze) */
+    const uint8_t *data = &frame[8];
     thermostat_notify_rx();                 /* ramka z modułu = komunikacja żyje (reset failsafe) */
     switch (cmd) {
-        case CMD_HEARTBEAT:                 /* odpowiedz: 0x00 po restarcie, potem 0x01 */
-            { uint8_t b = s_first_hb ? 0 : 1; s_first_hb = 0; send_frame(CMD_HEARTBEAT,&b,1); }
-            break;
         case CMD_PRODUCT:                   /* zwróć JSON product info */
-            send_frame(CMD_PRODUCT, (const uint8_t*)PRODUCT_JSON, sizeof(PRODUCT_JSON)-1);
+            send_frame(CMD_PRODUCT, seq, (const uint8_t*)PRODUCT_JSON, sizeof(PRODUCT_JSON)-1);
             break;
-        case CMD_WORKMODE:                  /* puste = moduł sam steruje wskaźnikami sieci */
-            send_frame(CMD_WORKMODE, 0, 0);
-            break;
-        case CMD_NET_STATUS:                /* przyjmij stan sieci (data[0]); połączony => HA żyje */
-            if (len >= 1) s_net_joined = (data[0] >= 0x03) ? 1 : 0;
-            send_frame(CMD_NET_STATUS, 0, 0);     /* ACK */
-            break;
-        case CMD_QUERY_STATE:               /* moduł prosi o wszystkie DP */
-            report_all();
+        case CMD_NET_STATUS:                /* 1 = dołączony (OFW bbe9) */
+            if (len >= 1) {
+                uint8_t j = (data[0] == 1) ? 1 : 0;
+                if (j && !s_net_joined) uart_request_report();
+                s_net_joined = j;
+            }
+            send_frame(CMD_NET_STATUS, seq, 0, 0);
             break;
         case CMD_DP_SET:                    /* ustaw DP (pozycja/target/offset/tryb/...) */
+            s_net_joined = 1;
             handle_dp_set(data, len);
             break;
-        case CMD_TIME:                      /* czas — ignorujemy (bezczasowy); grzeczny ACK */
-            send_frame(CMD_TIME, 0, 0);
+        case CMD_DP_RESP:                   /* moduł potwierdza nasz raport (data[0] = 1) => jest w sieci */
+        case CMD_DP_REPORT:
+            if (len >= 1 && data[0] == 1) s_net_joined = 1;
             break;
-        default: break;                     /* nieznane komendy: milcz (nie blokuj) */
+        case CMD_QUERY_STATE:               /* moduł prosi o stan */
+            uart_request_report();
+            break;
+        default: break;                     /* 0x03 (odp. na parowanie), 0x24 czas, inne: milcz */
     }
 }
 
 void uart_poll(void)
 {
-    /* złóż ramkę z pierścienia; nagłówek 55 AA, len w bajcie 5, suma na końcu */
+    /* złóż ramkę z pierścienia: 55 AA ver seq(2) cmd len(2) dane suma */
     while (rxt != rxh) {
         uint8_t c = rxb[rxt]; rxt=(uint8_t)(rxt+1); if(rxt>=RXBUF) rxt=0;
         if (flen==0 && c!=0x55) continue;
         if (flen==1 && c!=0xAA) { flen=0; continue; }
         if (flen < sizeof(frame)) frame[flen++]=c;
-        if (flen>=6) {
-            uint8_t total = 6 + frame[5] + 1;     /* nagłówek+dane+suma */
+        if (flen>=8) {
+            uint8_t total;
+            if (frame[6] || frame[7] > sizeof(frame) - 9) { flen=0; continue; }   /* za długa */
+            total = (uint8_t)(9 + frame[7]);      /* nagłówek 8 + dane + suma */
             if (flen >= total) {
                 uint8_t sum=0,i;
                 for (i=0;i<total-1;i++) sum+=frame[i];
@@ -188,5 +200,7 @@ void uart_poll(void)
             }
         }
     }
+    /* OFW raportuje tylko po „dołączony” (0x02), ale po restarcie samego MCU moduł już w sieci
+     * nie powtarza stanu — więc raport zawsze; poza siecią moduł go odrzuca */
     if (report_req) { report_req=0; report_all(); }
 }

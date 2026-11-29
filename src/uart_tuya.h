@@ -1,4 +1,4 @@
-/* uart_tuya.h — protokół Tuya MCU 55AA + własne DP. */
+/* uart_tuya.h — protokół Tuya MCU (wariant Zigbee: 55 AA 02 seq cmd len) + własne DP. */
 #ifndef UART_TUYA_H
 #define UART_TUYA_H
 #include "stm8l052.h"

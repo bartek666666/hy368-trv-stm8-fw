@@ -72,8 +72,12 @@ void power_init(void)
 void power_wake_module(void)
 {
     volatile uint16_t i;
+    uint8_t k, n = (P_ODR(WAKE_OUT_PORT) & WAKE_OUT_PIN) ? 20 : 1;   /* był HIGH: moduł mógł spać */
     P_ODR(WAKE_OUT_PORT) &= ~WAKE_OUT_PIN;      /* aktywny (niski) */
-    for (i = 0; i < 4000; i++) nop();           /* ~krótka zwłoka na wybudzenie modułu */
+    for (k = 0; k < n; k++) {                   /* ~1 ms na krok; 20 ms po wybudzeniu modułu */
+        IWDG_KR = IWDG_KEY_REFRESH;
+        for (i = 0; i < 4000; i++) nop();
+    }
 }
 
 uint8_t power_module_awake_req(void)
@@ -99,12 +103,15 @@ void power_sleep(void)
     s_rtc_flag = 0;
     halt();                                      /* HALT sam odblokowuje przerwania */
     IWDG_KR = IWDG_KEY_REFRESH;
-    P_ODR(WAKE_OUT_PORT) &= (uint8_t)~WAKE_OUT_PIN;
     ADC_CR1 = adc;
     disable_irq();                               /* g_ms zmienia też ISR TIM4 */
     if (s_rtc_flag) { g_ms += s_period_ms; g_rtc_wakes++; }
     else s_awake_t = g_ms;                       /* EXTI: przycisk albo moduł */
     enable_irq();
+    /* PB6 zostaje HIGH przy samym tiku RTC (jak OFW: e70e tylko przy pełnym wybudzeniu) —
+     * nie budzimy radia co 0,5 s; LOW ustawia power_wake_module() przed nadawaniem
+     * albo wybudzenie z EXTI (przycisk / moduł) */
+    if (!s_rtc_flag) P_ODR(WAKE_OUT_PORT) &= (uint8_t)~WAKE_OUT_PIN;
 }
 
 void rtc_isr(void) __interrupt(IRQ_RTC)

@@ -2,11 +2,11 @@
 // Moduł radiowy pozostaje oryginalny (Tuya EFR32, modelID TS0601), więc wpinamy się
 // pod protokół Tuya MCU (55AA). Mapowanie DP = 1:1 z fw/src/uart_tuya.h.
 //
-// Zgodność: zigbee-herdsman-converters (Z2M 1.33+ / 2.x). Jeśli API się zmieni,
-// aktualne helpery: `const {tuya} = require('zigbee-herdsman-converters/lib/tuya')`.
+// Zgodność: Z2M 2.14 / zigbee-herdsman-converters 26.x (API: tuya.fz/tz, modernExtend.tuyaBase).
 //
-// UWAGA: wstaw właściwy manufacturerName (zakładka "About" urządzenia w Z2M po
-// interview, np. _TZE200_xxxxxxxx) — ten sam co miał oryginał, bo moduł nie zmieniony.
+// manufacturerName = "_TZE200_" + PID zgłaszany przez MCU w product info (CMD 0x01).
+// FW wysyła PID "trvstm8d" (oryginał: "ckud7u2l"), więc fingerprint nie łapie produkcyjnych
+// głowic (_TZE200_cwnjrr72 / _cpmgn2cf / _ckud7u2l / _znlqjmih).
 
 const exposes = require('zigbee-herdsman-converters/lib/exposes');
 const tuya = require('zigbee-herdsman-converters/lib/tuya');
@@ -18,16 +18,13 @@ const ea = exposes.access;
 // DP_FAULT (5): 0=OK, 1=stall nieoczekiwany (E1), 2=brak ruchu (E3)
 
 const definition = {
-    // fingerprint po modelID+manufacturerName (podmień manufacturerName!)
-    fingerprint: [{modelID: 'TS0601', manufacturerName: '_TZE200_PODMIEN_MNIE'}],
+    fingerprint: tuya.fingerprint('TS0601', ['_TZE200_trvstm8d']),
     model: 'TRV_STM8_DIY',
     vendor: 'DIY',
     description: 'Głowica TRV na własnym firmware STM8L052 (reflash)',
-    fromZigbee: [tuya.fromZigbee.datapoints],
-    toZigbee: [tuya.toZigbee.datapoints],
-    // brak onEventSetTime — FW jest bezczasowy (harmonogram po stronie HA/Better Thermostat)
-    onEvent: tuya.onEvent({queryOnDeviceAnnounce: true}),
-    configure: tuya.configureMagicPacket,
+    // datapoints + magic packet + zapytanie o stan po announce; bez synchronizacji czasu
+    // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat)
+    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true})],
     exposes: [
         // regulacja: setpoint + temperatura lokalna + tryb
         e.climate()
@@ -77,19 +74,20 @@ const definition = {
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %
             [5, 'fault', tuya.valueConverterBasic.lookup({                 // DP_FAULT
                 none: 0, stall: 1, no_movement: 2, sensor: 3})],
-            [6, 'calibrate', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_CALIBRATE
+            [6, 'calibrate', tuya.valueConverter.onOff],                  // DP_CALIBRATE
             [7, 'stall_threshold', tuya.valueConverter.raw],              // DP_STALL_THR
             [8, 'battery_mv', tuya.valueConverter.raw],                   // DP_BATT_MV
             [9, 'local_temperature_calibration', tuya.valueConverter.divideBy10], // DP_OFFSET ×10
-            [10, 'system_mode', tuya.valueConverterBasic.lookup({         // DP_MODE
-                auto: 0, manual: 1})],
+            [10, 'system_mode', tuya.valueConverterBasic.lookup({         // DP_MODE (enum)
+                auto: tuya.enum(0), manual: tuya.enum(1)})],
             [11, 'proportional_band', tuya.valueConverter.divideBy10],    // DP_PBAND ×10
-            [12, 'window_detection', tuya.valueConverter.raw],           // DP_WINDOW (report)
-            [13, 'window_detection_enable', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})], // DP_WINDOW_EN
-            [14, 'pairing', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})],  // DP_PAIRING
-            [15, 'network', tuya.valueConverter.raw],                           // DP_NET (report)
-            [16, 'child_lock', tuya.valueConverterBasic.lookup({LOCK: 1, UNLOCK: 0})], // DP_CHILD_LOCK
-            [17, 'boost_heating', tuya.valueConverterBasic.lookup({ON: 1, OFF: 0})],   // DP_BOOST
+            // DP bool: FW raportuje typ 0x01 -> fz daje true/false, stąd onOff / lockUnlock
+            [12, 'window_detection', tuya.valueConverter.onOff],          // DP_WINDOW (report)
+            [13, 'window_detection_enable', tuya.valueConverter.onOff],   // DP_WINDOW_EN
+            [14, 'pairing', tuya.valueConverter.onOff],                   // DP_PAIRING
+            [15, 'network', tuya.valueConverter.onOff],                   // DP_NET (report)
+            [16, 'child_lock', tuya.valueConverter.lockUnlock],           // DP_CHILD_LOCK
+            [17, 'boost_heating', tuya.valueConverter.onOff],             // DP_BOOST
         ],
     },
 };

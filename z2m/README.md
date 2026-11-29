@@ -15,7 +15,7 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 3. Restart Zigbee2MQTT.
 
 ## Dopasowanie urządzenia
-- **`manufacturerName`** w `fingerprint` **PODMIEŃ** na rzeczywisty — zakładka *About*
+- **`manufacturerName` = `_TZE200_trvstm8d`** — moduł składa go z PID-u MCU (`trvstm8d`, product info CMD 0x01; oryginał `ckud7u2l`). Nie koliduje z fabrycznymi głowicami. (Stara notka: zakładka *About*
   urządzenia w Z2M po interview (np. `_TZE200_cwnjrr72`). To ten sam identyfikator,
   który miał oryginał, bo moduł Zigbee jest niezmieniony.
 - Jeśli po reflashu urządzenie już jest sparowane, wystarczy reinterview; jak nie —

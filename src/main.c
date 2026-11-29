@@ -122,6 +122,7 @@ void main(void)
     wait_ms(2000);
     { uint8_t cd; for (cd = STARTUP_CD; cd; cd--) { ui_show_ad(cd); wait_ms(1000); } }
     motor_autostart();
+    uart_request_report();         /* stan po starcie (moduł w sieci nie zgłosi się sam) */
 
     for (;;) {
         iwdg_kick();
