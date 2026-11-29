@@ -36,7 +36,7 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 | 10 | system_mode (heat/off) + control_mode (auto/manual/off) | enum | set/report | |
 | 11 | proportional_band (×10) | value | set/report | P |
 | 12 | window_detection | bool | report | |
-| 13 | window_open_time (min, 0 = wył.) | value | set/report | 2 |
+| 13 | window_open_time (min, 0 = wył.) + window_detection_enabled (ON = 20 min) | value | set/report | 2 |
 | 16 | child_lock | bool | set/report | długie − |
 | 17 | boost_heating | bool | set/report | długie + |
 | 18 | auto_lock | bool | set/report | 3 |
@@ -57,6 +57,8 @@ Wgrywanie konwertera bez restartu Z2M: MQTT `zigbee2mqtt/bridge/request/converte
   zapis `heat` wysyła 3 = wyjście z OFF do AUTO, a w AUTO/MANUAL bez zmian (heat od BT nie wybija
   sterowania zaworem). Pełny tryb widać/ustawia się w `control_mode`. OFF: zawór 0 %, „OFF” na LCD,
   +/- na głowicy wraca do AUTO. Opisy encji w Z2M po angielsku.
+- **Okno (detekcja po spadku temperatury)** działa tylko w AUTO — w MANUAL zaworem steruje
+  BT z własnym czujnikiem okna; przy BT można ją wyłączyć (`window_detection_enabled` = OFF).
 - **Better Thermostat — tryb „Direct Valve Based" (główny, najdokładniejszy):** BT sam
   liczy % otwarcia (algorytm Time Based / TPI / MPC v2 + zewn. czujnik) i pisze go do
   `number.<trv>_valve_opening_degree`. Dlatego DP 1 nosi tę nazwę — BT rozpoznaje po niej

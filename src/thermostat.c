@@ -112,10 +112,11 @@ void thermostat_task(void)
     /* BOOST: zawór otwarty do końca czasu (nadrzędny nad oknem i trybem) */
     if (s_boost) { if (--s_boost == 0) { s_boost = 1; thermostat_boost(0); } return; }
 
-    if (s_mode == MODE_OFF) return;       /* OFF: zawór zamknięty, bez okna i regulacji */
-
-    /* detekcja otwartego okna po nagłym spadku temperatury (nadrzędna nad trybem) */
-    if (g_cfg.win_min) {
+    /* detekcja otwartego okna po nagłym spadku temperatury — tylko w AUTO (własna regulacja /
+     * failsafe bez HA); w MANUAL zaworem steruje HA/BT z własnym czujnikiem okna */
+    if (s_mode != MODE_AUTO) {
+        s_window = 0; s_win_t = 0; s_win_ref = thermostat_get_temp();   /* świeże odniesienie na powrót do AUTO */
+    } else if (g_cfg.win_min) {
         int16_t t = thermostat_get_temp();
         if (!s_window) {
             if (++s_win_t >= WIN_WINDOW_S) {

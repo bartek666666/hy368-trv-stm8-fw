@@ -61,10 +61,12 @@ const definition = {
         e.binary('boost_heating', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('BOOST: valve 100% for boost_time'),
         e.binary('window_detection', ea.STATE, 'ON', 'OFF')
-            .withDescription('Open window detected (valve closed) - based on temperature drop'),
+            .withDescription('Open window detected (valve closed) - based on temperature drop, auto mode only'),
         e.numeric('window_open_time', ea.STATE_SET)
             .withUnit('min').withValueMin(0).withValueMax(60).withValueStep(5)
-            .withDescription('Open window: valve closed for this time, 0 = detection off (menu 2)'),
+            .withDescription('Open window: valve closed for this time, 0 = detection off (menu 2); active only in auto mode'),
+        e.binary('window_detection_enabled', ea.STATE_SET, 'ON', 'OFF')
+            .withDescription('Built-in open window detection (temperature drop), auto mode only; ON sets 20 min'),
         e.binary('auto_lock', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Auto child lock after 10 min of inactivity (menu 3)'),
         e.numeric('min_temperature', ea.STATE_SET)
@@ -114,7 +116,10 @@ const definition = {
             [11, 'proportional_band', tuya.valueConverter.divideBy10],    // DP_PBAND ×10
             // DP bool: FW raportuje typ 0x01 -> fz daje true/false, stąd onOff / lockUnlock
             [12, 'window_detection', tuya.valueConverter.onOff],          // DP_WINDOW (report)
-            [13, 'window_open_time', tuya.valueConverter.raw],            // DP_WIN_TIME [min]
+            // DP_WIN_TIME [min]: pierwszy wpis bez klucza raportuje oba pola (jak DP10)
+            [13, null, {from: (v) => ({window_open_time: v, window_detection_enabled: v > 0 ? 'ON' : 'OFF'})}],
+            [13, 'window_open_time', tuya.valueConverter.raw],
+            [13, 'window_detection_enabled', {to: (v) => (v === 'ON' ? 20 : 0)}],   // ON = 20 min
             [16, 'child_lock', tuya.valueConverter.lockUnlock],           // DP_CHILD_LOCK
             [17, 'boost_heating', tuya.valueConverter.onOff],             // DP_BOOST
             [18, 'auto_lock', tuya.valueConverter.onOff],                 // DP_AUTOLOCK
