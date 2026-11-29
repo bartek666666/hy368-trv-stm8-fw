@@ -45,7 +45,7 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 | 22 | descale_interval (dni, 0 = wył.) | value | set/report | 8 |
 | 23 | display_flip | bool | set/report | 9 |
 | 24 | display_always_on | bool | set/report | L |
-| 25 | motor_speed (60–90 %) | value | set/report | n |
+| 25 | motor_speed (10–90 %) | value | set/report | n |
 
 Raporty: **stan** (DP 1–5, 8, 10, 12, 16, 17) po zdarzeniach i po końcu ruchu; **ustawienia**
 (DP 7, 9, 11, 13, 18–25) po starcie, po zapytaniu modułu (0x08) i po zmianie (z HA lub menu).

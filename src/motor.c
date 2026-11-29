@@ -22,7 +22,8 @@ static volatile uint8_t  s_moving   = 0;     /* 1 = mostek prowadzony przez moto
 static volatile uint8_t  s_dir_open = 0;     /* kierunek bieżącego ruchu (1 = otwieranie) */
 static volatile uint8_t  s_pwm_sub  = 0;     /* 0..99: pozycja w okresie PWM (×0,1 ms) */
 static uint8_t  s_pwm_on   = 90;             /* ticki jazdy w okresie = wypełnienie % (g_cfg.motor_pwm) */
-static uint8_t  s_blank_ms = 60;              /* blank rozruchu bieżącego ruchu */
+static volatile uint16_t s_blank_t = 0;      /* blank rozruchu bieżącego ruchu (×0,1 ms, odliczany) */
+static uint8_t  s_tdiv = 0, s_tdiv_n = 1;     /* dzielnik taktu pozycji: 1 jedn. = s_tdiv_n ms */
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
@@ -62,6 +63,8 @@ void motor_tick(void)
 {
     if (s_state == ST_BRAKE || s_state == ST_ERR) { if (s_brake_ms) s_brake_ms--; return; }
     if (!s_moving) return;
+    if (++s_tdiv < s_tdiv_n) return;
+    s_tdiv = 0;
 
     s_run_ms++;                    /* mostek prowadzi motor_fast_tick() (PWM 0,1 ms) */
 
@@ -80,7 +83,7 @@ void motor_fast_tick(void)
     if (!s_moving) return;
     if (s_dir_open) { on_pat = PAT_OPEN_ON;  off_pat = PAT_OPEN_OFF; }
     else            { on_pat = PAT_CLOSE_ON; off_pat = PAT_CLOSE_OFF; }
-    if (s_run_ms < s_blank_ms) { bridge_set(on_pat); s_pwm_sub = 0; return; }
+    if (s_blank_t) { s_blank_t--; bridge_set(on_pat); s_pwm_sub = 0; return; }
     if (++s_pwm_sub >= PWM_PERIOD) s_pwm_sub = 0;
     if (s_pwm_sub < s_pwm_on) { bridge_set(on_pat); return; }
     bridge_set(off_pat);
@@ -95,8 +98,9 @@ void motor_fast_tick(void)
 static void enter_brake(void){ s_moving = 0; bridge_brake(); s_brake_ms = 30; s_state = ST_BRAKE; }
 static void start_move(mstate_t st){
     s_moving = 0;                                   /* ISR nie rusza mostka w trakcie zmiany */
-    s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_ms = inrush_blank_ms();
+    s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_t = (uint16_t)inrush_blank_ms() * 10;
     s_pwm_on = g_cfg.motor_pwm;
+    s_tdiv = 0; s_tdiv_n = (s_pwm_on >= 60) ? 1 : (s_pwm_on >= 30) ? 2 : 4;
     s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN);
     s_state = st; motor_en(1);
     s_moving = 1;

@@ -135,7 +135,7 @@ static void menu_adj(int8_t d)
     case M_DESC:  v = (int8_t)(g_cfg.descale_d + d); if (v >= 0 && v <= 14) g_cfg.descale_d = (uint8_t)v; break;
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
     case M_LCD:   g_cfg.lcd_always ^= 1; break;
-    case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= 60 && v <= 90) g_cfg.motor_pwm = (uint8_t)v; break;
+    case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= MOTOR_PWM_MIN && v <= MOTOR_PWM_MAX) g_cfg.motor_pwm = (uint8_t)v; break;
     case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:

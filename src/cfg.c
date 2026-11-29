@@ -51,7 +51,7 @@ static void cfg_sanitize(void)
     if (g_cfg.flip > 1) g_cfg.flip = 1;
     if (g_cfg.lcd_always > 1) g_cfg.lcd_always = 0;
     if (g_cfg.key_lock > 1) g_cfg.key_lock = 0;
-    if (g_cfg.motor_pwm < 60 || g_cfg.motor_pwm > 90 || g_cfg.motor_pwm % 10) g_cfg.motor_pwm = 90;
+    if (g_cfg.motor_pwm < MOTOR_PWM_MIN || g_cfg.motor_pwm > MOTOR_PWM_MAX || g_cfg.motor_pwm % 10) g_cfg.motor_pwm = 90;
 }
 
 void cfg_load(void)

@@ -74,7 +74,7 @@ const definition = {
         e.binary('display_always_on', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Ekran stale włączony — diagnostyka, zużywa baterię (menu L)'),
         e.numeric('motor_speed', ea.STATE_SET)
-            .withUnit('%').withValueMin(60).withValueMax(90).withValueStep(10)
+            .withUnit('%').withValueMin(10).withValueMax(90).withValueStep(10)
             .withDescription('Prędkość silnika (wypełnienie PWM); mniej = ciszej i słabszy docisk; zmiana = kalibracja (menu n)'),
         e.numeric('stall_sensitivity', ea.STATE_SET)
             .withValueMin(3).withValueMax(30).withValueStep(1)

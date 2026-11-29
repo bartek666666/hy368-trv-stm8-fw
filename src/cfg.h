@@ -21,7 +21,7 @@ typedef struct {
     uint8_t  flip;          /* 9: obrót ekranu 180° (0/1) */
     uint8_t  key_lock;      /* blokada klawiatury (stan trwały) */
     uint8_t  lcd_always;    /* L: ekran stale włączony (0/1) — diagnostyka, zużywa baterię */
-    uint8_t  motor_pwm;     /* n: prędkość silnika = wypełnienie PWM 60..90 %, krok 10 */
+    uint8_t  motor_pwm;     /* n: prędkość silnika = wypełnienie PWM MOTOR_PWM_MIN..MAX %, krok 10 */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 

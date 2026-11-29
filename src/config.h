@@ -86,8 +86,12 @@
 #define STALL_DEBOUNCE_DEF   9     /* kolejne próbki stall co 0,1 ms (≈0,9 ms, jak stock) */
 #define MOTOR_PWM_PERIOD      90   /* ~0x5a ticków — z RE */
 #define CAL_RETRY_MAX         3    /* ponowienia przy błędzie ruchu */
-#define MIN_STROKE_MS      1000    /* min. sensowny skok [ms]; krótszy = fałszywy stall */
-#define CAL_TIMEOUT_MS    30000u   /* limit fazy kalibracji: pełny skok bez zaworu ~19 s (HW 2026-11-28) */
+#define MOTOR_PWM_MIN        10    /* n: zakres prędkości (wypełnienie PWM %), krok 10 */
+#define MOTOR_PWM_MAX        90
+/* pozycja/czas ruchu liczone w jednostkach = motor_tdiv() ms (1 ms przy >=60 %, 2 ms 30..50 %, 4 ms 10..20 %),
+ * żeby wolny skok zmieścił się w uint16 i limitach poniżej */
+#define MIN_STROKE_MS      1000    /* min. sensowny skok [jedn.]; krótszy = fałszywy stall */
+#define CAL_TIMEOUT_MS    30000u   /* limit fazy kalibracji [jedn.]: pełny skok bez zaworu ~19 s (HW 2026-11-28) */
 #define LCD_IDLE_TICKS      120    /* wygaszenie LCD po bezczynności (×250 ms = 30 s) */
 #define STARTUP_CD            5    /* [s] odliczanie na LCD po zasilaniu przed auto-kalibracją */
 #define HA_SILENCE_MS      1800000u /* 30 min bez Zigbee -> failsafe */
