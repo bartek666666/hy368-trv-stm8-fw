@@ -134,6 +134,12 @@ void main(void)
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
+        {   /* koniec ruchu -> raport pozycji końcowej (raport po komendzie łapie pozycję sprzed ruchu) */
+            static uint8_t was_busy;
+            uint8_t busy = motor_is_busy();
+            if (was_busy && !busy) uart_request_report();
+            was_busy = busy;
+        }
         if (!motor_is_busy()) {
             if (ui_can_sleep() && buttons_idle() && uart_idle() && !power_awake_hold())
                 power_sleep();                 /* active-halt do RTC 0,5 s / przycisku / modułu */
