@@ -156,7 +156,11 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
         for (k=0;k<vlen && k<4;k++) val=(val<<8)|v[k];
         switch (dpid) {
             case DP_POSITION:  thermostat_set_manual_pos((uint8_t)val); break; /* -> MANUAL */
-            case DP_TARGET:    thermostat_set_target((int16_t)val); break;      /* ×10 °C */
+            case DP_TARGET:    /* w MANUAL zaworem steruje BT, a jego nastawa jest „robocza” (12, 6,5 °C przy
+                                * zamykaniu) — odesłana w raporcie BT brał ją za zmianę ręczną i przejmował
+                                * (2026-11-29/30). Ignoruj: zostaje nastawa użytkownika (failsafe AUTO). */
+                               if (thermostat_get_mode() != MODE_MANUAL_POS) thermostat_set_target((int16_t)val);
+                               break;                                                /* ×10 °C */
             case DP_MODE:      if (val <= MODE_OFF) thermostat_set_mode((tmode_t)val);       /* 0 auto, 1 manual, 2 off */
                                else if (val == 3 && thermostat_get_mode() == MODE_OFF)      /* 3 = „heat” z HA/BT: */
                                    thermostat_set_mode(MODE_AUTO);                           /* tylko wyjście z OFF */
