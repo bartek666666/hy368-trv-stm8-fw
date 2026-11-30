@@ -126,6 +126,7 @@ static void report_settings(void)
     dp_add(c, DP_SPEED,     0x02, g_cfg.motor_pwm, 4);
     dp_add(c, DP_BRIGHT,    0x02, g_cfg.lcd_bright, 4);
     dp_add(c, DP_BAT_TYPE,  0x04, g_cfg.bat_type, 1);
+    dp_add(c, DP_FAILSAFE,  0x02, g_cfg.failsafe_h2, 4);
     dp_add(c, DP_AUTOLOCK,  0x01, g_cfg.autolock, 1);
     dp_add(c, DP_FLIP,      0x01, g_cfg.flip, 1);
     dp_add(c, DP_LCD_ON,    0x01, g_cfg.lcd_always, 1);
@@ -178,6 +179,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_LCD_ON:    g_cfg.lcd_always = val ? 1 : 0; set=1; break;
             case DP_BRIGHT:    if (val>=1 && val<=8) g_cfg.lcd_bright=(uint8_t)val; set=1; break;
             case DP_BAT_TYPE:  if (val<=BAT_LIFEPO4) g_cfg.bat_type=(uint8_t)val; set=1; break;
+            case DP_FAILSAFE:  if (val>=1 && val<=24) g_cfg.failsafe_h2=(uint8_t)val; set=1; break;
             case DP_SPEED:     if (val>=MOTOR_PWM_MIN && val<=MOTOR_PWM_MAX && !(val%10) && val!=g_cfg.motor_pwm) {
                                    g_cfg.motor_pwm=(uint8_t)val; cfg_save(); motor_calibrate(CAL_SRC_SPEED); }
                                set=1; break;

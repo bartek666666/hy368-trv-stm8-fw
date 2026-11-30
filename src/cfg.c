@@ -4,7 +4,7 @@
 #include "cfg.h"
 
 #define CFG_MAGIC 0x553u   /* zmieniany przy zmianie układu cfg_t */
-#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type — migrowany w cfg_load() */
+#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type/failsafe_h2 — migrowany w cfg_load() */
 cfg_t g_cfg;
 
 static uint8_t sum8(const uint8_t *p, uint8_t n)
@@ -37,6 +37,7 @@ void cfg_defaults(void)
     g_cfg.valve_open_ms = 0;
     g_cfg.lcd_bright = 8;
     g_cfg.bat_type = BAT_AA;
+    g_cfg.failsafe_h2 = 8;                 /* 4 h */
     g_cfg.crc = cfg_crc(&g_cfg);
 }
 
@@ -58,6 +59,7 @@ static void cfg_sanitize(void)
     if (g_cfg.valve_open_ms < MIN_STROKE_MS || g_cfg.valve_open_ms > 60000) g_cfg.valve_open_ms = 0;
     if (g_cfg.lcd_bright < 1 || g_cfg.lcd_bright > 8) g_cfg.lcd_bright = 8;
     if (g_cfg.bat_type > BAT_LIFEPO4) g_cfg.bat_type = BAT_AA;
+    if (g_cfg.failsafe_h2 < 1 || g_cfg.failsafe_h2 > 24) g_cfg.failsafe_h2 = 8;
     if (g_cfg.motor_pwm < MOTOR_PWM_MIN || g_cfg.motor_pwm > MOTOR_PWM_MAX || g_cfg.motor_pwm % 10) g_cfg.motor_pwm = 90;
 }
 
@@ -65,12 +67,13 @@ void cfg_load(void)
 {
     const cfg_t *e = (const cfg_t *)EEPROM_BASE;
     const uint8_t *b = (const uint8_t *)EEPROM_BASE;
-    const uint8_t old_n = sizeof(cfg_t) - 2;          /* stary układ: bez lcd_bright/bat_type */
+    const uint8_t old_n = sizeof(cfg_t) - 3;          /* stary układ: bez lcd_bright/bat_type/failsafe_h2 */
     g_cfg = *e;
     if (g_cfg.magic == CFG_MAGIC_OLD && b[old_n - 1] == sum8(b, old_n - 1)) {
         g_cfg.magic = CFG_MAGIC;                      /* migracja: ustawienia i kalibracja zostają */
         g_cfg.lcd_bright = 8;
         g_cfg.bat_type = BAT_AA;
+        g_cfg.failsafe_h2 = 8;
         g_cfg.crc = cfg_crc(&g_cfg);
     } else if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg))
         cfg_defaults();

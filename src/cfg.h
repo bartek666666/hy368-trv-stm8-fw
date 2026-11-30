@@ -25,6 +25,7 @@ typedef struct {
     uint16_t valve_open_ms; /* czas pełnego OTWARCIA (te same jednostki co valve_max_ms); 0 = nie zmierzony */
     uint8_t  lcd_bright;    /* J: jasność ekranu 1..8 (TM16xx 0x88|n-1) */
     uint8_t  bat_type;      /* b: 0 = 2× AA alkaliczne, 1 = LiFePO4 (krzywa % i progi) */
+    uint8_t  failsafe_h2;   /* F: cisza HA -> MANUAL->AUTO, półgodziny 1..24 (0,5..12 h) */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 

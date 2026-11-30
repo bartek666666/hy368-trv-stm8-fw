@@ -90,6 +90,9 @@ const definition = {
             .withDescription('Display brightness 1-8; dims gradually before switching off (menu J)'),
         e.enum('battery_type', ea.STATE_SET, ['aa', 'lifepo4'])
             .withDescription('Battery type for % and low-battery threshold: aa = 2x AA alkaline, lifepo4 (menu b)'),
+        e.numeric('failsafe_time', ea.STATE_SET)
+            .withUnit('h').withValueMin(0.5).withValueMax(12).withValueStep(0.5)
+            .withDescription('Failsafe: no command from HA for this long switches manual to built-in auto regulation (menu F)'),
         e.numeric('motor_speed', ea.STATE_SET)
             .withUnit('%').withValueMin(10).withValueMax(90).withValueStep(10)
             .withDescription('Motor speed (PWM duty); lower = quieter, weaker closing force; change starts calibration (menu n)'),
@@ -138,6 +141,7 @@ const definition = {
             [26, 'lcd_brightness', tuya.valueConverter.raw],              // DP_BRIGHT 1..8
             [27, 'battery_type', tuya.valueConverterBasic.lookup({        // DP_BAT_TYPE (enum)
                 aa: tuya.enum(0), lifepo4: tuya.enum(1)})],
+            [28, 'failsafe_time', {from: (v) => v / 2, to: (v) => Math.round(v * 2)}],   // DP_FAILSAFE półgodziny
         ],
     },
 };

@@ -24,7 +24,7 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_FSAFE, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -80,6 +80,9 @@ static void menu_render(void)
     case M_LCD:   lcd_glyph(2, G_L); lcd_digit(1, g_cfg.lcd_always); break;          /* stałe podświetlenie */
     case M_BRIGHT: lcd_glyph(2, G_J); lcd_digit(1, g_cfg.lcd_bright); break;         /* jasność 1..8 */
     case M_BATT:  lcd_glyph(2, G_b); lcd_glyph(1, g_cfg.bat_type ? G_L : G_A); break; /* bateria: A = AA, L = LiFePO4 */
+    case M_FSAFE: lcd_glyph(2, G_F); lcd_num2((uint8_t)(g_cfg.failsafe_h2 / 2), 0);  /* failsafe [h], „.5” */
+                  if (g_cfg.failsafe_h2 & 1) lcd_icon(IC_HALF);
+                  break;
     case M_SPEED: lcd_glyph(2, G_n); lcd_num2(g_cfg.motor_pwm, 0); break;             /* prędkość silnika [%] */
     case M_PBAND: lcd_glyph(2, G_P); lcd_digit(1, (uint8_t)(g_cfg.pband_x10 / 10));   /* pasmo regulatora °C */
                   if (g_cfg.pband_x10 % 10 >= 5) lcd_icon(IC_HALF);
@@ -158,6 +161,7 @@ static void menu_adj(int8_t d)
     case M_LCD:   g_cfg.lcd_always ^= 1; break;
     case M_BRIGHT: v = (int8_t)(g_cfg.lcd_bright + d); if (v >= 1 && v <= 8) g_cfg.lcd_bright = (uint8_t)v; break;
     case M_BATT:  g_cfg.bat_type ^= 1; break;
+    case M_FSAFE: v = (int8_t)(g_cfg.failsafe_h2 + d); if (v >= 1 && v <= 24) g_cfg.failsafe_h2 = (uint8_t)v; break;
     case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= MOTOR_PWM_MIN && v <= MOTOR_PWM_MAX) g_cfg.motor_pwm = (uint8_t)v; break;
     case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;

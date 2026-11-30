@@ -15,7 +15,7 @@
 
 #define DEAD_X10  2      /* martwa strefa ±0.2 °C */
 #define MOVE_MIN  5      /* min. zmiana pozycji wyzwalająca ruch [%] */
-#define SILENCE_LIMIT 14400 /* [s] cisza HA -> failsafe (MANUAL->AUTO); 4 h — BT pisze tylko przy zmianie % */
+#define SILENCE_LIMIT ((uint16_t)g_cfg.failsafe_h2 * 1800u) /* [s] cisza HA -> MANUAL->AUTO; menu F / DP28 (0,5..12 h) — BT pisze tylko przy zmianie % */
 
 /* --- detekcja otwartego okna (po spadku temperatury) --- */
 #define WIN_WINDOW_S   180   /* okno obserwacji trendu [s] */

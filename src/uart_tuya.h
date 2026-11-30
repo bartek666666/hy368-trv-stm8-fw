@@ -31,6 +31,7 @@
 #define DP_SPEED     25   /* menu n: prędkość silnika [%] 10..90 co 10 (zmiana -> kalibracja) */
 #define DP_BRIGHT    26   /* menu J: jasność ekranu 1..8 */
 #define DP_BAT_TYPE  27   /* menu b: typ baterii enum 0 = AA, 1 = LiFePO4 */
+#define DP_FAILSAFE  28   /* menu F: czas failsafe w półgodzinach 1..24 */
 
 void uart_init(void);
 void uart_poll(void);
