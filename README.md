@@ -29,7 +29,8 @@ Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)**.
 
 ## Build and flash
 Requires [SDCC](https://sdcc.sourceforge.net/), [stm8flash](https://github.com/vdudouyt/stm8flash) and an ST-Link V2
-(SWIM). Power the valve from its batteries (do not connect the ST-Link 3.3 V).
+(SWIM). Power the board either from the ST-Link 3.3 V (batteries out — fine for flashing, too weak for the motor) or from
+the batteries (ST-Link 3.3 V unconnected) — see [docs/hardware.md](docs/hardware.md).
 
 ```sh
 make clean && make

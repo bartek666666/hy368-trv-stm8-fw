@@ -4,7 +4,7 @@
 
 ![V3.2 board with STM8L052C6](board-v32-stm8.jpg)
 
-Programming pads **V S G R** = VDD · SWIM · GND · RST (VDD stays unconnected when flashing from batteries).
+Programming pads **V S G R** = VDD · SWIM · GND · RST.
 
 
 ![STM8L052C6 pinout as used by the firmware](stm8l052c6-pinout.png)
@@ -31,9 +31,12 @@ Programming pads **V S G R** = VDD · SWIM · GND · RST (VDD stays unconnected 
 
 ![ST-Link V2 SWIM wiring](swim-wiring.png)
 
-On the V3.2 board: ST-Link **SWIM → S**, **RST → R**, **GND → G**, nothing on **V**.
+On the V3.2 board: ST-Link **SWIM → S**, **RST → R**, **GND → G**, and power either way:
 
-- Power the valve from its batteries; leave the ST-Link 3.3 V / 5 V pins unconnected.
+- **A — from the ST-Link:** batteries out, ST-Link **3.3 V → V**. Enough to read and flash (clones give ~2.9 V);
+  not enough to drive the motor (no calibration test in this mode).
+- **B — from the batteries:** batteries in, **V** left unconnected. Needed to test the motor right after flashing.
+- Do not use both at once. Never connect the ST-Link **5 V**.
 - A sleeping MCU (active-halt) does not answer SWIM — touch a key right before `stm8flash`.
 - Always read a backup first (`-s opt`, `-s flash`, `-s eeprom`).
 
