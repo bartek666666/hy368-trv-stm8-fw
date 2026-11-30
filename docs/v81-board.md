@@ -41,6 +41,10 @@ In-Circuit-Programming interface (data + clock), as used by many 8-bit LCD MCUs.
 | Nuvoton ML51 / ML54 / ML56 | pin 64 is a port pin |
 | Holtek HT67F (30/40/50/60, 60A/70A, 2350–2390, 2362, 2372, 4892, 5650/60) | ICPDA/ICPCK on pins 3/4, no reset pin |
 | TI MSP430FR4133 | XT 6/7, DVSS 8, DVCC 9, RST 10 |
+| TI MSP430F41x (F413…F417, 64 PM) | DVCC on pin 1 matches, but XIN/XOUT 8/9, RST/NMI 58, pin 64 = AVCC (supply, ours is GND) |
+| TI MSP430F4152 (64 PM) | DVCC 7, XIN/XOUT 8/9, RST/NMI 58, AVCC 64 |
+| TI MSP430FR6972 (FR6xx LCD, 64 PM) | LFXIN/LFXOUT 51/52, TEST 22, RST 23 |
+| TI MSP430F67xx | no 64-pin package (80/100 only) |
 | Renesas RL78/L12 | TOOL0 5, RESET 6, XT 7/8 |
 | Hycon HY11P13 | RST on pin 1, VDD on 41 |
 | Fudan FM33LG0x6 | NRST on pin 1, XT32K on 48/49 |
