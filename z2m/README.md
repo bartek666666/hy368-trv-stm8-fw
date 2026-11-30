@@ -5,11 +5,22 @@ The radio module stays stock (Tuya EFR32, `TS0601`), so we plug into the Tuya MC
 firmware changes, not the module.
 
 ## Installation
-1. Copy `trv_stm8.js` into the Z2M data directory (next to `configuration.yaml`) — or upload it without a restart:
-   MQTT `zigbee2mqtt/bridge/request/converter/save` with `{"name":"trv_stm8.js","code":"..."}`.
-2. Restart Zigbee2MQTT if you copied the file.
-3. HA entities are created on pairing; after changing exposes, remove the device (force) and pair again (menu PA) —
-   a re-interview alone does not refresh HA discovery.
+Zigbee2MQTT 2.x loads external converters automatically from the `external_converters/` folder in its data directory
+(no `configuration.yaml` entry needed). Pick one:
+
+- **File:** copy `trv_stm8.js` to `<z2m data>/external_converters/trv_stm8.js` (Home Assistant add-on:
+  `/config/zigbee2mqtt/external_converters/`) and restart Zigbee2MQTT.
+- **MQTT, no restart:** publish to `zigbee2mqtt/bridge/request/converter/save` the payload
+  `{"name": "trv_stm8.js", "code": "<file content as a JSON string>"}`; Z2M answers on
+  `zigbee2mqtt/bridge/response/converter/save` with `"status": "ok"` and stores the file in `external_converters/`.
+  Example (needs `jq` and `mosquitto_pub`):
+  ```sh
+  jq -Rs '{name: "trv_stm8.js", code: .}' trv_stm8.js | \
+    mosquitto_pub -h <broker> -u <user> -P <pass> -t zigbee2mqtt/bridge/request/converter/save -s
+  ```
+
+Then pair the valve (menu **PA**). HA entities are created on pairing; after the converter's exposes change, remove the
+device in Z2M (force) and pair again — a re-interview alone does not refresh HA discovery.
 
 ## Device matching
 - **`manufacturerName` = `_TZE200_trvstm8d`** — the module builds it from the MCU product ID (`trvstm8d`,
