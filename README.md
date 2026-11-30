@@ -14,12 +14,16 @@ and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assi
 - Active-halt low-power mode (RTC/LSE, wake-up from touch keys and from the Zigbee module), position reports while moving.
 
 ## Hardware — does my valve fit?
-Only boards with the **48-pin STM8L052C6** (4 SWIM pads: VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
+Only boards with the **48-pin STM8L052C6** (e.g. V3.2-20200709; 4 pads **V S G R** = VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
 boards use a 64-pin MCU from another vendor (not STM8) — **not supported**. Hint without opening the valve:
 Z2M → *About* → "MCU module" version (author's units: 1.0.3 / 1.0.8 / 1.1.8 / 2.0.0 = STM8; 0.0.1 / 1.1.12 = V8.1).
 The `_TZE200_…` manufacturer name does **not** identify the board. When in doubt, count the MCU pins: 48 = OK, 64 = no.
 
 Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)**.
+
+| Supported (STM8L052C6) | Not supported (V8.1, 64-pin) |
+|---|---|
+| ![V3.2 board](docs/board-v32-stm8.jpg) | ![V8.1 board](docs/board-v81-unsupported.jpg) |
 
 ![STM8L052C6 pinout](docs/stm8l052c6-pinout.png)
 

@@ -1,6 +1,11 @@
 # Hardware
 
-## Supported board: STM8L052C6 (48 pins)
+## Supported board: STM8L052C6 (48 pins), e.g. V3.2-20200709 `HY368MB-RT-VB-ZBT`
+
+![V3.2 board with STM8L052C6](board-v32-stm8.jpg)
+
+Programming pads **V S G R** = VDD · SWIM · GND · RST (VDD stays unconnected when flashing from batteries).
+
 
 ![STM8L052C6 pinout as used by the firmware](stm8l052c6-pinout.png)
 
@@ -25,6 +30,8 @@
 ## Flashing wiring
 
 ![ST-Link V2 SWIM wiring](swim-wiring.png)
+
+On the V3.2 board: ST-Link **SWIM → S**, **RST → R**, **GND → G**, nothing on **V**.
 
 - Power the valve from its batteries; leave the ST-Link 3.3 V / 5 V pins unconnected.
 - A sleeping MCU (active-halt) does not answer SWIM — touch a key right before `stm8flash`.
