@@ -109,7 +109,9 @@ const definition = {
             // optimistic: false — HA pokazuje pozycję zgłoszoną przez głowicę (raporty co 3 s w ruchu), nie zadaną
             [1, 'valve_opening_degree', tuya.valueConverter.raw, {optimistic: false}],   // DP_POSITION % (BT Direct Valve)
             [2, 'local_temperature', tuya.valueConverter.divideBy10],      // DP_LOCAL_TEMP ×10
-            [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10],// DP_TARGET ×10
+            // optimistic: false — w MANUAL FW ignoruje nastawę od BT i odsyła własną (failsafe AUTO);
+            // bez tego HA skakał 23 (wysłane) ↔ 24 (raport głowicy) przy każdym zapisie BT
+            [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10, {optimistic: false}],// DP_TARGET ×10
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %
             [5, 'fault', tuya.valueConverterBasic.lookup({                 // DP_FAULT
                 none: 0, stall: 1, no_movement: 2, sensor: 3})],
