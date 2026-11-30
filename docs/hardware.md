@@ -51,6 +51,8 @@ Nuvoton ML51/54/56, Holtek HT67F, TI MSP430FR4133, Renesas RL78/L12, Hycon HY11P
 
 Workaround: move a 48-pin STM8 board (with this firmware) into the V8.1 housing.
 
+Full details — known pins, what was tried, ruled-out MCUs: **[v81-board.md](v81-board.md)**.
+
 ## Telling the boards apart without opening
 
 Z2M → device → *About* → *Software build ID* → "MCU module" version (re-configure the device if empty).

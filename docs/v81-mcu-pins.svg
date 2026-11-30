@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1150" height="1100" viewBox="0 0 1150 1100" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="575" y="40" font-size="26" text-anchor="middle" font-weight="bold">V8.1 board MCU (LQFP64, unmarked) — known pins</text>
+<text x="575" y="68" font-size="15" text-anchor="middle" fill="#555">top view, pin 1 next to the dot, counter-clockwise; measured with a continuity tester</text>
+<g transform="translate(0,60)"><rect x="375" y="330" width="400" height="400" rx="10" fill="#2c2c2c"/>
+<circle cx="409" cy="364" r="10" fill="#9a9a9a"/>
+<text x="575" y="520" font-size="24" fill="#eee" text-anchor="middle">unknown MCU</text>
+<text x="575" y="550" font-size="15" fill="#bbb" text-anchor="middle">64 pins · not STM8 · no SWIM / SWD reply</text>
+<rect x="361.0" y="337.5" width="14" height="10" fill="#555555"/>
+<text x="355.0" y="346.5" font-size="14" text-anchor="end" fill="#555555" font-weight="bold">1 — VDD (pad V)</text>
+<rect x="361.0" y="362.5" width="14" height="10" fill="#c0392b"/>
+<text x="355.0" y="371.5" font-size="14" text-anchor="end" fill="#c0392b" font-weight="bold">2 — RESET (pad R)</text>
+<rect x="361.0" y="387.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="396.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">3</text>
+<rect x="361.0" y="412.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="421.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">4</text>
+<rect x="361.0" y="437.5" width="14" height="10" fill="#7d3c98"/>
+<text x="355.0" y="446.5" font-size="14" text-anchor="end" fill="#7d3c98" font-weight="bold">5 — XTAL 32.768 kHz (X1)</text>
+<rect x="361.0" y="462.5" width="14" height="10" fill="#7d3c98"/>
+<text x="355.0" y="471.5" font-size="14" text-anchor="end" fill="#7d3c98" font-weight="bold">6 — XTAL 32.768 kHz (X1)</text>
+<rect x="361.0" y="487.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="496.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">7</text>
+<rect x="361.0" y="512.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="521.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">8</text>
+<rect x="361.0" y="537.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="546.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">9</text>
+<rect x="361.0" y="562.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="571.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">10</text>
+<rect x="361.0" y="587.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="596.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">11</text>
+<rect x="361.0" y="612.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="621.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">12</text>
+<rect x="361.0" y="637.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="646.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">13</text>
+<rect x="361.0" y="662.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="671.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">14</text>
+<rect x="361.0" y="687.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="696.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">15</text>
+<rect x="361.0" y="712.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="355.0" y="721.5" font-size="11" text-anchor="end" fill="#a8a8a8" font-weight="normal">16</text>
+<rect x="382.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(383.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">17</text>
+<rect x="407.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(408.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">18</text>
+<rect x="432.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(433.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">19</text>
+<rect x="457.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(458.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">20</text>
+<rect x="482.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(483.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">21</text>
+<rect x="507.5" y="730.0" width="10" height="14" fill="#555555"/>
+<text transform="translate(508.5,750.0) rotate(90)" font-size="14" fill="#555555" font-weight="bold">22 — GND (pad G)</text>
+<rect x="532.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(533.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">23</text>
+<rect x="557.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(558.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">24</text>
+<rect x="582.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(583.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">25</text>
+<rect x="607.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(608.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">26</text>
+<rect x="632.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(633.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">27</text>
+<rect x="657.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(658.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">28</text>
+<rect x="682.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(683.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">29</text>
+<rect x="707.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(708.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">30</text>
+<rect x="732.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(733.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">31</text>
+<rect x="757.5" y="730.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(758.5,750.0) rotate(90)" font-size="11" fill="#a8a8a8" font-weight="normal">32</text>
+<rect x="775.0" y="712.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="721.5" font-size="11" fill="#a8a8a8" font-weight="normal">33</text>
+<rect x="775.0" y="687.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="696.5" font-size="11" fill="#a8a8a8" font-weight="normal">34</text>
+<rect x="775.0" y="662.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="671.5" font-size="11" fill="#a8a8a8" font-weight="normal">35</text>
+<rect x="775.0" y="637.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="646.5" font-size="11" fill="#a8a8a8" font-weight="normal">36</text>
+<rect x="775.0" y="612.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="621.5" font-size="11" fill="#a8a8a8" font-weight="normal">37</text>
+<rect x="775.0" y="587.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="596.5" font-size="11" fill="#a8a8a8" font-weight="normal">38</text>
+<rect x="775.0" y="562.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="571.5" font-size="11" fill="#a8a8a8" font-weight="normal">39</text>
+<rect x="775.0" y="537.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="546.5" font-size="11" fill="#a8a8a8" font-weight="normal">40</text>
+<rect x="775.0" y="512.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="521.5" font-size="11" fill="#a8a8a8" font-weight="normal">41</text>
+<rect x="775.0" y="487.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="496.5" font-size="11" fill="#a8a8a8" font-weight="normal">42</text>
+<rect x="775.0" y="462.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="471.5" font-size="11" fill="#a8a8a8" font-weight="normal">43</text>
+<rect x="775.0" y="437.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="446.5" font-size="11" fill="#a8a8a8" font-weight="normal">44</text>
+<rect x="775.0" y="412.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="421.5" font-size="11" fill="#a8a8a8" font-weight="normal">45</text>
+<rect x="775.0" y="387.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="396.5" font-size="11" fill="#a8a8a8" font-weight="normal">46</text>
+<rect x="775.0" y="362.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="371.5" font-size="11" fill="#a8a8a8" font-weight="normal">47</text>
+<rect x="775.0" y="337.5" width="14" height="10" fill="#d0d0d0"/>
+<text x="795.0" y="346.5" font-size="11" fill="#a8a8a8" font-weight="normal">48</text>
+<rect x="757.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(766.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">49</text>
+<rect x="732.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(741.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">50</text>
+<rect x="707.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(716.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">51</text>
+<rect x="682.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(691.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">52</text>
+<rect x="657.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(666.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">53</text>
+<rect x="632.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(641.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">54</text>
+<rect x="607.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(616.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">55</text>
+<rect x="582.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(591.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">56</text>
+<rect x="557.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(566.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">57</text>
+<rect x="532.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(541.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">58</text>
+<rect x="507.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(516.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">59</text>
+<rect x="482.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(491.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">60</text>
+<rect x="457.5" y="316.0" width="10" height="14" fill="#d0d0d0"/>
+<text transform="translate(466.5,310.0) rotate(-90)" font-size="11" fill="#a8a8a8" font-weight="normal">61</text>
+<rect x="432.5" y="316.0" width="10" height="14" fill="#c0392b"/>
+<text transform="translate(441.5,310.0) rotate(-90)" font-size="14" fill="#c0392b" font-weight="bold">62 — ICP line (pad 3 via resistor)</text>
+<rect x="407.5" y="316.0" width="10" height="14" fill="#c0392b"/>
+<text transform="translate(416.5,310.0) rotate(-90)" font-size="14" fill="#c0392b" font-weight="bold">63 — ICP line (pad 2 via R90 ~100 Ω)</text>
+<rect x="382.5" y="316.0" width="10" height="14" fill="#555555"/>
+<text transform="translate(391.5,310.0) rotate(-90)" font-size="14" fill="#555555" font-weight="bold">64 — GND (pad G)</text>
+<rect x="120" y="970" width="16" height="16" fill="#555555"/><text x="144" y="983" font-size="14">power</text>
+<rect x="330" y="970" width="16" height="16" fill="#c0392b"/><text x="354" y="983" font-size="14">programming (5-pad header V · 2 · 3 · G · R)</text>
+<rect x="800" y="970" width="16" height="16" fill="#7d3c98"/><text x="824" y="983" font-size="14">32.768 kHz crystal</text>
+</g></svg>
