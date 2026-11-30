@@ -7,6 +7,7 @@
 #include "cfg.h"
 #include "battery.h"
 #include "motor.h"
+#include "power.h"
 
 #define CAL_POS_REF 60000u   /* pozycja nadawana na krańcu otwarcia w kalibracji; zamykanie liczy w dół */
 
@@ -141,7 +142,14 @@ void motor_set_percent(uint8_t pct)
  * = skok zaworu (valve_max_ms); faza 3: znów do OTWARCIA — czas = valve_open_ms (chowanie szybsze).
  * Kończy otwarty (pozycja max), dalej jazda do celu. */
 volatile uint8_t g_cal_src, g_cal_cnt;
-void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; start_move(ST_CAL_OPEN); }
+void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; s_fault = MF_OK; start_move(ST_CAL_OPEN); }
+
+/* kalibracja odroczona: suwak w HA przy przeciąganiu wysyła kilka prędkości pod rząd (20 -> 70 -> 60);
+ * każda zmiana przesuwa start o CAL_DEFER_MS, kalibruje dopiero ostatnia wartość */
+#define CAL_DEFER_MS 5000u
+static uint8_t  s_cal_req = 0;
+static uint32_t s_cal_at;
+void motor_calibrate_later(uint8_t src){ s_cal_req = src; s_cal_at = g_ms + CAL_DEFER_MS; }
 
 /* auto-start po resecie — bez ingerencji użytkownika (naprawia bolączkę stocku).
  * Mamy kalibrację w EEPROM -> szybki homing (dojazd do zamknięcia = pozycja 0).
@@ -179,6 +187,8 @@ static uint16_t move_timeout_ms(void)
 void motor_service(void)
 {
     uint8_t stalled = (s_stall_cnt == 0xFF);
+
+    if (s_cal_req && (int32_t)(g_ms - s_cal_at) >= 0) { uint8_t src = s_cal_req; s_cal_req = 0; motor_calibrate(src); return; }
 
     switch (s_state) {
     case ST_BRAKE:

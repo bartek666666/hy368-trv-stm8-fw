@@ -17,6 +17,7 @@ uint8_t motor_is_busy(void);
 uint8_t motor_cal_phase(void);   /* 0 = brak, 1/2/3 = kalibracja otwieranie/zamykanie/otwieranie ("Ad 1/2/3"), 4 = dojazd do zamknięcia (HOME) */
 motor_fault_t motor_get_fault(void);
 void    motor_clear_fault(void);
+void    motor_calibrate_later(uint8_t src);   /* kalibracja za 5 s (kolejne wywołania przesuwają start) */
 
 /* źródło kalibracji — g_cal_src (ostatnie) i g_cal_cnt (liczba) w RAM, odczyt przez SWIM */
 #define CAL_SRC_BOOT    1   /* autostart bez kalibracji w EEPROM */

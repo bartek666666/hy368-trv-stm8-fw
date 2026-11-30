@@ -181,7 +181,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_BAT_TYPE:  if (val<=BAT_LIFEPO4) g_cfg.bat_type=(uint8_t)val; set=1; break;
             case DP_FAILSAFE:  if (val>=1 && val<=24) g_cfg.failsafe_h2=(uint8_t)val; set=1; break;
             case DP_SPEED:     if (val>=MOTOR_PWM_MIN && val<=MOTOR_PWM_MAX && !(val%10) && val!=g_cfg.motor_pwm) {
-                                   g_cfg.motor_pwm=(uint8_t)val; cfg_save(); motor_calibrate(CAL_SRC_SPEED); }
+                                   g_cfg.motor_pwm=(uint8_t)val; cfg_save(); motor_calibrate_later(CAL_SRC_SPEED); }
                                set=1; break;
             default: break;
         }
