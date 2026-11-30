@@ -19,6 +19,10 @@ boards use a 64-pin MCU from another vendor (not STM8) — **not supported**. Hi
 Z2M → *About* → "MCU module" version (author's units: 1.0.3 / 1.0.8 / 1.1.8 / 2.0.0 = STM8; 0.0.1 / 1.1.12 = V8.1).
 The `_TZE200_…` manufacturer name does **not** identify the board. When in doubt, count the MCU pins: 48 = OK, 64 = no.
 
+Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)**.
+
+![STM8L052C6 pinout](docs/stm8l052c6-pinout.png)
+
 ## Build and flash
 Requires [SDCC](https://sdcc.sourceforge.net/), [stm8flash](https://github.com/vdudouyt/stm8flash) and an ST-Link V2
 (SWIM). Power the valve from its batteries (do not connect the ST-Link 3.3 V).
@@ -32,6 +36,8 @@ stm8flash -c stlinkv2 -p stm8l052c6 -R
 ```
 A sleeping valve does not answer SWIM — touch a key right before reading/writing (or turn `display_always_on` ON from HA).
 After the first flash the valve calibrates itself; then pair it from the menu (PA).
+
+![SWIM wiring](docs/swim-wiring.png)
 
 ## Zigbee2MQTT
 `z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
