@@ -12,10 +12,10 @@ does **not** run on it. If you know what it is, please open an issue.
 
 | MCU pin | Function | Connected to |
 |---|---|---|
-| 1 | VDD | pad **V** (also ~0.77 V diode drop to every I/O — a supply pin, not SWIM) |
+| 1 | VDD — the only VDD pin | pad **V** (also ~0.77 V diode drop to every I/O — a supply pin, not SWIM) |
 | 2 | RESET | pad **R** (pulling it low blanks the display) |
 | 5, 6 | 32.768 kHz crystal | **X1** |
-| 22, 64 | GND | pad **G** |
+| 22, 64 | GND — the only GND pins (full sweep with pad G) | pad **G** |
 | 63 | programming line | pad 2 (unlabeled) via **R90 ≈ 100 Ω** |
 | 62 | programming line | pad 3 (unlabeled) via a resistor |
 
@@ -45,6 +45,7 @@ In-Circuit-Programming interface (data + clock), as used by many 8-bit LCD MCUs.
 | TI MSP430F4152 (64 PM) | DVCC 7, XIN/XOUT 8/9, RST/NMI 58, AVCC 64 |
 | TI MSP430FR6972 (FR6xx LCD, 64 PM) | LFXIN/LFXOUT 51/52, TEST 22, RST 23 |
 | TI MSP430F67xx | no 64-pin package (80/100 only) |
+| TI MSP430F5510 (64 RGC = QFN only) | RST/NMI 64, TEST 63, XIN/XOUT 12/13, DVCC 15, DVSS 16; no LCD driver; QFN, ours has leads (LQFP) |
 | Renesas RL78/L12 | TOOL0 5, RESET 6, XT 7/8 |
 | Hycon HY11P13 | RST on pin 1, VDD on 41 |
 | Fudan FM33LG0x6 | NRST on pin 1, XT32K on 48/49 |
