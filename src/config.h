@@ -95,6 +95,8 @@
 #define LCD_IDLE_TICKS      120    /* wygaszenie LCD po bezczynności (×250 ms = 30 s) */
 #define STARTUP_CD            5    /* [s] odliczanie na LCD po zasilaniu przed auto-kalibracją */
 #define HA_SILENCE_MS      1800000u /* 30 min bez Zigbee -> failsafe */
+#define BAT_AA              0      /* g_cfg.bat_type: 2× AA alkaliczne */
+#define BAT_LIFEPO4         1      /* g_cfg.bat_type: LiFePO4 */
 #define BAT_LOW_MV         2600    /* próg słabej baterii (LiFePO4), na napięciu baterii */
 #define BAT_CRIT_MV        2400
 #define BAT_DIODE_DROP_MV  190     /* spadek dioda bateria->VDD (HW: 3,11 bat vs 2,92 VDD) — DO WERYFIKACJI */

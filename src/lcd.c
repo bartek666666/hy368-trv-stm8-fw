@@ -92,6 +92,8 @@ static void tm_cmd(uint8_t c)
     tm_shift(c);
     P_ODR(LCD_PORT) |= LCD_CS; dly(20);
 }
+static uint8_t s_bright = LCD_BRIGHT;   /* 0..7 bieżąca jasność (menu J, wygaszanie) */
+
 static void tm_flush(void)
 {
     uint8_t i;
@@ -103,7 +105,7 @@ static void tm_flush(void)
     tm_shift(TM_ADDR0);
     for (i = 0; i < LCD_IMG_N; i++) tm_shift(s_img[i]);
     P_ODR(LCD_PORT) |= LCD_CS; dly(20);
-    tm_cmd((uint8_t)(TM_DISP_ON | LCD_BRIGHT));
+    tm_cmd((uint8_t)(TM_DISP_ON | s_bright));
 }
 
 void lcd_init(void)
@@ -140,6 +142,14 @@ void lcd_off(void)
 }
 
 uint8_t lcd_is_on(void) { return s_lcd_on; }
+
+void lcd_set_bright(uint8_t n)
+{
+    if (n > 7) n = 7;
+    if (n == s_bright) return;
+    s_bright = n;
+    if (s_lcd_on) tm_cmd((uint8_t)(TM_DISP_ON | s_bright));
+}
 
 void lcd_clear(void) { uint8_t i; for (i = 0; i < 7; i++) s_log[i] = 0; }
 void lcd_all(void)   { uint8_t i; for (i = 0; i < 7; i++) s_log[i] = 0x7F; }

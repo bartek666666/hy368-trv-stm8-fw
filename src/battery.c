@@ -10,6 +10,7 @@
  */
 #include "stm8l052.h"
 #include "config.h"
+#include "cfg.h"
 #include "battery.h"
 
 /* Progi PVD (STM8L15x/05x, zbocze narastające, z RM0031 — orientacyjnie) [mV] */
@@ -43,10 +44,19 @@ void battery_sample(void)
 
 uint16_t battery_get_mv(void) { return s_mv; }
 
+/* krzywe liniowe [pełne, puste] i próg słabej baterii wg typu (menu b / DP27):
+ * 2× AA alkaliczne ~3,2 V nowe -> ~2,2 V koniec; LiFePO4 ~3,4 V -> ~2,5 V (płaska krzywa).
+ * Odczyt PVD nasyca się na ~3,24 V (próg 3,05 V + dioda), więc AA 100 % już od 3,15 V. */
+static const uint16_t bat_full[2] = { 3150, 3350 };
+static const uint16_t bat_empty[2] = { 2200, 2500 };
+static const uint16_t bat_low[2]  = { 2400, BAT_LOW_MV };
+
 uint8_t battery_get_pct(void)
 {
-    /* LiFePO4: ~3.4 V pełne, ~2.5 V puste (płaska krzywa) — przybliżenie liniowe */
-    if (s_mv >= 3350) return 100;
-    if (s_mv <= 2500) return 0;
-    return (uint8_t)(((uint32_t)(s_mv - 2500) * 100u) / (3350 - 2500));
+    uint8_t t = g_cfg.bat_type ? 1 : 0;
+    if (s_mv >= bat_full[t]) return 100;
+    if (s_mv <= bat_empty[t]) return 0;
+    return (uint8_t)(((uint32_t)(s_mv - bat_empty[t]) * 100u) / (bat_full[t] - bat_empty[t]));
 }
+
+uint8_t battery_is_low(void) { return s_mv < bat_low[g_cfg.bat_type ? 1 : 0]; }

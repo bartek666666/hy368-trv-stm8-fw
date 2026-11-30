@@ -46,9 +46,11 @@ się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
 | 23 | display_flip | bool | set/report | 9 |
 | 24 | display_always_on | bool | set/report | L |
 | 25 | motor_speed (10–90 %) | value | set/report | n |
+| 26 | lcd_brightness (1–8) | value | set/report | J |
+| 27 | battery_type (aa / lifepo4) | enum | set/report | b |
 
 Raporty: **stan** (DP 1–5, 8, 10, 12, 16, 17) po zdarzeniach i po końcu ruchu; **ustawienia**
-(DP 7, 9, 11, 13, 18–25) po starcie, po zapytaniu modułu (0x08) i po zmianie (z HA lub menu).
+(DP 7, 9, 11, 13, 18–27) po starcie, po zapytaniu modułu (0x08) i po zmianie (z HA lub menu).
 Wgrywanie konwertera bez restartu Z2M: MQTT `zigbee2mqtt/bridge/request/converter/save`
 `{"name":"trv_stm8.js","code":"..."}`.
 

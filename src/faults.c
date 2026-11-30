@@ -20,7 +20,7 @@ void faults_init(void){ last_mf = MF_OK; last_bat_low = 0; }
 void faults_task(void)
 {
     motor_fault_t mf = motor_get_fault();
-    uint8_t bat_low = (battery_get_mv() < BAT_LOW_MV) ? 1 : 0;
+    uint8_t bat_low = battery_is_low();
 
     /* zmiana stanu błędu -> natychmiastowy raport do HA */
     uint8_t ntc = ntc_fault();

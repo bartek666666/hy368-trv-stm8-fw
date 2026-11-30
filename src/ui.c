@@ -24,12 +24,13 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
 static uint8_t  s_pwm0;                       /* prędkość przy wejściu do menu (zmiana -> kalibracja) */
 static uint16_t s_idle, s_noop;
+static uint8_t  s_set_adj;          /* 1 = ręczna zmiana nastawy (+/-) -> ikona SET */
 
 static void status_icons(void)
 {
@@ -77,6 +78,8 @@ static void menu_render(void)
                   break;
     case M_FLIP:  lcd_digit(2, 9); lcd_digit(1, g_cfg.flip); break;
     case M_LCD:   lcd_glyph(2, G_L); lcd_digit(1, g_cfg.lcd_always); break;          /* stałe podświetlenie */
+    case M_BRIGHT: lcd_glyph(2, G_J); lcd_digit(1, g_cfg.lcd_bright); break;         /* jasność 1..8 */
+    case M_BATT:  lcd_glyph(2, G_b); lcd_glyph(1, g_cfg.bat_type ? G_L : G_A); break; /* bateria: A = AA, L = LiFePO4 */
     case M_SPEED: lcd_glyph(2, G_n); lcd_num2(g_cfg.motor_pwm, 0); break;             /* prędkość silnika [%] */
     case M_PBAND: lcd_glyph(2, G_P); lcd_digit(1, (uint8_t)(g_cfg.pband_x10 / 10));   /* pasmo regulatora °C */
                   if (g_cfg.pband_x10 % 10 >= 5) lcd_icon(IC_HALF);
@@ -88,14 +91,28 @@ static void menu_render(void)
     }
 }
 
+/* jasność z menu J; przed wygaszeniem (ostatnie FADE_T ticków) schodkowo w dół */
+#define FADE_T 8
+static void apply_bright(void)
+{
+    uint8_t lv = g_cfg.lcd_bright;
+    if (!g_cfg.lcd_always && s_state != S_MENU && UI_IDLE_T - s_idle <= FADE_T) {
+        uint8_t left = (uint8_t)(UI_IDLE_T - s_idle);
+        if (left < lv) lv = left;
+    }
+    lcd_set_bright((uint8_t)(lv - 1));
+}
+
 static void render(void)
 {
+    apply_bright();
     lcd_clear();
     switch (s_state) {
     case S_SETPT:
         if (show_error()) ;
         else if (thermostat_get_mode() == MODE_OFF) { lcd_digit(0, 0); lcd_glyph(1, G_F); lcd_glyph(2, G_F); }
         else lcd_temp(thermostat_get_target());
+        if (s_set_adj) lcd_icon(IC_SET);                         /* ręczna zmiana nastawy */
         status_icons(); break;
     case S_TEMP:  if (!show_error()) lcd_temp(thermostat_get_temp());   status_icons(); break;
     case S_MENU:  menu_render(); break;
@@ -107,7 +124,7 @@ static void render(void)
 static void go_off(void)
 {
     if (s_dirty) { cfg_save(); s_dirty = 0; }      /* zapis nastawy/blokady dopiero przy wygaszeniu */
-    s_state = S_OFF;
+    s_state = S_OFF; s_set_adj = 0;
     lcd_off();
 }
 
@@ -139,6 +156,8 @@ static void menu_adj(int8_t d)
     case M_DESC:  v = (int8_t)(g_cfg.descale_d + d); if (v >= 0 && v <= 14) g_cfg.descale_d = (uint8_t)v; break;
     case M_FLIP:  g_cfg.flip ^= 1; break;                       /* działa od razu na podglądzie */
     case M_LCD:   g_cfg.lcd_always ^= 1; break;
+    case M_BRIGHT: v = (int8_t)(g_cfg.lcd_bright + d); if (v >= 1 && v <= 8) g_cfg.lcd_bright = (uint8_t)v; break;
+    case M_BATT:  g_cfg.bat_type ^= 1; break;
     case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= MOTOR_PWM_MIN && v <= MOTOR_PWM_MAX) g_cfg.motor_pwm = (uint8_t)v; break;
     case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
@@ -193,10 +212,10 @@ void ui_event(uint8_t ev)
         break;
     case EV_LONG_MODE:
         if (g_cfg.key_lock) { lock_feedback(); break; }
-        s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88; s_pwm0 = g_cfg.motor_pwm;
+        s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88; s_pwm0 = g_cfg.motor_pwm; s_set_adj = 0;
         break;
     case EV_SHORT_MODE:
-        s_state = (s_state == S_SETPT) ? S_TEMP : S_SETPT;
+        s_state = (s_state == S_SETPT) ? S_TEMP : S_SETPT; s_set_adj = 0;
         break;
     case EV_SHORT_PLUS:
     case EV_SHORT_MINUS:
@@ -204,7 +223,7 @@ void ui_event(uint8_t ev)
         if (g_cfg.key_lock) { lock_feedback(); break; }
         if (thermostat_get_mode() == MODE_OFF) thermostat_set_mode(MODE_AUTO);   /* +/- wyłącza OFF */
         thermostat_set_target((int16_t)(thermostat_get_target() + (ev == EV_SHORT_PLUS ? 5 : -5)));
-        s_dirty = 1; uart_request_report();
+        s_dirty = 1; s_set_adj = 1; uart_request_report();
         break;
     default: break;
     }

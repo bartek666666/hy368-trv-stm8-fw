@@ -23,6 +23,8 @@ typedef struct {
     uint8_t  lcd_always;    /* L: ekran stale włączony (0/1) — diagnostyka, zużywa baterię */
     uint8_t  motor_pwm;     /* n: prędkość silnika = wypełnienie PWM MOTOR_PWM_MIN..MAX %, krok 10 */
     uint16_t valve_open_ms; /* czas pełnego OTWARCIA (te same jednostki co valve_max_ms); 0 = nie zmierzony */
+    uint8_t  lcd_bright;    /* J: jasność ekranu 1..8 (TM16xx 0x88|n-1) */
+    uint8_t  bat_type;      /* b: 0 = 2× AA alkaliczne, 1 = LiFePO4 (krzywa % i progi) */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 

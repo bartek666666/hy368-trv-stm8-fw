@@ -33,11 +33,14 @@
 #define G_P     0x67
 #define G_n     0x15   /* c e g */
 #define G_F     0x47   /* a e f g */
+#define G_J     0x3C   /* b c d e */
+#define G_b     0x1F   /* c d e f g */
 
 void    lcd_init(void);
 void    lcd_on(void);
 void    lcd_off(void);
 uint8_t lcd_is_on(void);
+void    lcd_set_bright(uint8_t n);             /* jasność 0..7 (od razu, gdy włączony) */
 
 void lcd_clear(void);                         /* wyczyść bufor */
 void lcd_all(void);                           /* wszystkie segmenty (test startowy) */

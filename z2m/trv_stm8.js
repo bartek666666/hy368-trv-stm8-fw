@@ -85,6 +85,11 @@ const definition = {
             .withDescription('Rotate display 180° (menu 9)'),
         e.binary('display_always_on', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Display always on - diagnostics, drains battery (menu L)'),
+        e.numeric('lcd_brightness', ea.STATE_SET)
+            .withValueMin(1).withValueMax(8).withValueStep(1)
+            .withDescription('Display brightness 1-8; dims gradually before switching off (menu J)'),
+        e.enum('battery_type', ea.STATE_SET, ['aa', 'lifepo4'])
+            .withDescription('Battery type for % and low-battery threshold: aa = 2x AA alkaline, lifepo4 (menu b)'),
         e.numeric('motor_speed', ea.STATE_SET)
             .withUnit('%').withValueMin(10).withValueMax(90).withValueStep(10)
             .withDescription('Motor speed (PWM duty); lower = quieter, weaker closing force; change starts calibration (menu n)'),
@@ -130,6 +135,9 @@ const definition = {
             [23, 'display_flip', tuya.valueConverter.onOff],              // DP_FLIP
             [24, 'display_always_on', tuya.valueConverter.onOff],         // DP_LCD_ON
             [25, 'motor_speed', tuya.valueConverter.raw],                 // DP_SPEED %
+            [26, 'lcd_brightness', tuya.valueConverter.raw],              // DP_BRIGHT 1..8
+            [27, 'battery_type', tuya.valueConverterBasic.lookup({        // DP_BAT_TYPE (enum)
+                aa: tuya.enum(0), lifepo4: tuya.enum(1)})],
         ],
     },
 };

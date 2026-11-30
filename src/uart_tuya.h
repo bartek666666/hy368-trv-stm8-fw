@@ -28,7 +28,9 @@
 #define DP_DESCALE   22   /* menu 8: odkamienianie co N dni, 0 = wył., 1..14 */
 #define DP_FLIP      23   /* menu 9: obrót ekranu (0/1) */
 #define DP_LCD_ON    24   /* menu L: stałe podświetlenie (0/1) */
-#define DP_SPEED     25   /* menu n: prędkość silnika [%] 60..90 co 10 (zmiana -> kalibracja) */
+#define DP_SPEED     25   /* menu n: prędkość silnika [%] 10..90 co 10 (zmiana -> kalibracja) */
+#define DP_BRIGHT    26   /* menu J: jasność ekranu 1..8 */
+#define DP_BAT_TYPE  27   /* menu b: typ baterii enum 0 = AA, 1 = LiFePO4 */
 
 void uart_init(void);
 void uart_poll(void);
