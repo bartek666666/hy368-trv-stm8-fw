@@ -13,6 +13,11 @@ and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assi
   battery type AA/LiFePO4, …) — every setting is also available from HA.
 - Active-halt low-power mode (RTC/LSE, wake-up from touch keys and from the Zigbee module), position reports while moving.
 
+## Documentation
+- **[Using the valve](docs/device-usage.md)** — keys, display, settings menu, calibration, built-in regulation (no Zigbee needed).
+- **[Zigbee2MQTT / Home Assistant](docs/zigbee2mqtt.md)** — every exposed property: range, default, behaviour; Better Thermostat setup.
+- **[Hardware](docs/hardware.md)** — pinout, flashing wiring, board photos; **[V8.1 board](docs/v81-board.md)** (unsupported).
+
 ## Hardware — does my valve fit?
 Only boards with the **48-pin STM8L052C6** (e.g. V3.2-20200709; 4 pads **V S G R** = VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
 boards use a 64-pin MCU from another vendor (not STM8) — **not supported**. Hint without opening the valve:
