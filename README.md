@@ -1,39 +1,41 @@
 # HY368 / ZTRV-368 TRV — custom STM8 firmware
 
-Własny firmware dla głowicy termostatycznej Moes HY368 / ZTRV-368 (Tuya `TS0601`) z MCU **STM8L052C6**.
-Moduł Zigbee (Tuya EFR32) zostaje oryginalny — FW MCU rozmawia z nim protokołem Tuya MCU (55AA),
-a encje w Home Assistant daje external converter Zigbee2MQTT z `z2m/`.
+Custom firmware for the Moes HY368 / ZTRV-368 thermostatic radiator valve (Tuya `TS0601`) with an **STM8L052C6** MCU.
+The Zigbee module (Tuya EFR32) stays stock — the MCU firmware talks to it over the Tuya MCU serial protocol (55AA),
+and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assistant.
 
-## Co robi
-- Regulacja własna (AUTO, NTC + korekta, pasmo proporcjonalne) albo sterowanie % zaworu z HA / Better Thermostat
-  (MANUAL, *Direct Valve Based*); tryb OFF; failsafe MANUAL→AUTO po ustawialnej ciszy HA (0,5–12 h).
-- Kalibracja 3-fazowa (czas zamykania i otwierania osobno), wykrywanie krańca z back-EMF (PC2), prędkość silnika 10–90 %.
-- Menu na głowicy (korekta, okno, auto-blokada, min/max, BOOST, odkamienianie, obrót ekranu, jasność, typ baterii AA/LiFePO4, …),
-  wszystkie ustawienia także z HA.
-- Active-halt (RTC/LSE, wybudzanie przyciskami i z modułu), raporty pozycji w trakcie ruchu.
+## Features
+- Built-in regulation (AUTO: NTC + offset, proportional band) or valve-position control from HA / Better Thermostat
+  (MANUAL, *Direct Valve Based*); OFF mode; failsafe MANUAL→AUTO after a configurable HA silence (0.5–12 h).
+- 3-phase calibration (separate closing and opening times), end-stop detection from motor back-EMF (PC2),
+  motor speed 10–90 %.
+- On-device menu (offset, open window, auto lock, min/max setpoint, BOOST, anti-calcification, display flip, brightness,
+  battery type AA/LiFePO4, …) — every setting is also available from HA.
+- Active-halt low-power mode (RTC/LSE, wake-up from touch keys and from the Zigbee module), position reports while moving.
 
-## Sprzęt — czy moja głowica pasuje?
-Tylko płytki z **48-pinowym STM8L052C6** (4 pola SWIM: VDD, SWIM, GND, RST). Płytki **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
-mają 64-pinowy MCU innego producenta (nie STM8) — **nie pasują**. Poszlaka bez otwierania: Z2M → *About* → „MCU module”
-(u autora: 1.0.3 / 1.0.8 / 1.1.8 / 2.0.0 = STM8; 0.0.1 / 1.1.12 = V8.1). Nazwa `_TZE200_…` płytki nie wskazuje.
+## Hardware — does my valve fit?
+Only boards with the **48-pin STM8L052C6** (4 SWIM pads: VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
+boards use a 64-pin MCU from another vendor (not STM8) — **not supported**. Hint without opening the valve:
+Z2M → *About* → "MCU module" version (author's units: 1.0.3 / 1.0.8 / 1.1.8 / 2.0.0 = STM8; 0.0.1 / 1.1.12 = V8.1).
+The `_TZE200_…` manufacturer name does **not** identify the board. When in doubt, count the MCU pins: 48 = OK, 64 = no.
 
-## Budowa i wgranie
-Wymaga [SDCC](https://sdcc.sourceforge.net/) i [stm8flash](https://github.com/vdudouyt/stm8flash), programator ST-Link V2 (SWIM),
-głowica zasilana z baterii (bez 3,3 V z ST-Linka).
+## Build and flash
+Requires [SDCC](https://sdcc.sourceforge.net/), [stm8flash](https://github.com/vdudouyt/stm8flash) and an ST-Link V2
+(SWIM). Power the valve from its batteries (do not connect the ST-Link 3.3 V).
 
 ```sh
 make clean && make
-stm8flash -c stlinkv2 -p stm8l052c6 -s opt -r opt_backup.bin     # najpierw kopia
+stm8flash -c stlinkv2 -p stm8l052c6 -s opt -r opt_backup.bin      # back up first
 stm8flash -c stlinkv2 -p stm8l052c6 -s flash -r stock_backup.bin
 stm8flash -c stlinkv2 -p stm8l052c6 -w build/trvfw.ihx
 stm8flash -c stlinkv2 -p stm8l052c6 -R
 ```
-Uśpiona głowica nie odpowiada na SWIM — przed odczytem/zapisem dotknąć przycisku (albo `display_always_on` ON z HA).
-Po pierwszym wgraniu głowica sama się kalibruje; potem parowanie z menu (PA).
+A sleeping valve does not answer SWIM — touch a key right before reading/writing (or turn `display_always_on` ON from HA).
+After the first flash the valve calibrates itself; then pair it from the menu (PA).
 
 ## Zigbee2MQTT
-`z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x), mapa DP w `z2m/README.md`.
+`z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
 
-## Uwagi
-Projekt hobbystyczny, bez gwarancji — wgranie kasuje oryginalny firmware MCU (zrób kopię). Kod producenta nie jest
-częścią repozytorium.
+## Notes
+Hobby project, no warranty — flashing erases the stock MCU firmware (make a backup). No vendor code is included in
+this repository. Source comments are mostly in Polish.

@@ -1,78 +1,66 @@
-# External converter Z2M — TRV STM8
+# Zigbee2MQTT external converter — TRV STM8
 
-Mapuje DP własnego firmware (`fw/src/uart_tuya.h`) na encje w Home Assistant przez
-Zigbee2MQTT. Moduł radiowy zostaje oryginalny (Tuya EFR32, `TS0601`), więc wpinamy
-się pod protokół Tuya MCU 55AA — zmieniamy tylko firmware MCU, nie moduł.
+Maps the custom firmware datapoints (`fw/src/uart_tuya.h`) to Home Assistant entities through Zigbee2MQTT.
+The radio module stays stock (Tuya EFR32, `TS0601`), so we plug into the Tuya MCU 55AA protocol — only the MCU
+firmware changes, not the module.
 
-## Instalacja
-1. Skopiuj `trv_stm8.js` do katalogu danych Z2M (obok `configuration.yaml`).
-2. W `configuration.yaml`:
-   ```yaml
-   external_converters:
-     - trv_stm8.js
-   ```
-   (W Z2M 2.x bywa `external_definitions:` — zależnie od wersji.)
-3. Restart Zigbee2MQTT.
+## Installation
+1. Copy `trv_stm8.js` into the Z2M data directory (next to `configuration.yaml`) — or upload it without a restart:
+   MQTT `zigbee2mqtt/bridge/request/converter/save` with `{"name":"trv_stm8.js","code":"..."}`.
+2. Restart Zigbee2MQTT if you copied the file.
+3. HA entities are created on pairing; after changing exposes, remove the device (force) and pair again (menu PA) —
+   a re-interview alone does not refresh HA discovery.
 
-## Dopasowanie urządzenia
-- **`manufacturerName` = `_TZE200_trvstm8d`** — moduł składa go z PID-u MCU (`trvstm8d`, product info CMD 0x01; oryginał `ckud7u2l`). Nie koliduje z fabrycznymi głowicami. (Stara notka: zakładka *About*
-  urządzenia w Z2M po interview (np. `_TZE200_cwnjrr72`). To ten sam identyfikator,
-  który miał oryginał, bo moduł Zigbee jest niezmieniony.
-- Jeśli po reflashu urządzenie już jest sparowane, wystarczy reinterview; jak nie —
-  sparuj normalnie (nasz FW odpowiada na komendy product/heartbeat).
+## Device matching
+- **`manufacturerName` = `_TZE200_trvstm8d`** — the module builds it from the MCU product ID (`trvstm8d`,
+  product info cmd 0x01; stock firmware reports e.g. `ckud7u2l`). It does not collide with stock valves.
 
-## Mapa DP (zgodna z firmware, `fw/src/uart_tuya.h`)
-| DP | encja | typ | kierunek | menu |
-|----|-------|-----|----------|------|
-| 1  | valve_opening_degree (%) | value | set/report | 7 (podgląd) |
-| 2  | local_temperature (×10, z korektą) | value | report | |
+## Datapoint map (matches `fw/src/uart_tuya.h`)
+| DP | entity | type | direction | menu |
+|----|--------|------|-----------|------|
+| 1  | valve_opening_degree (%) | value | set/report | 7 (view) |
+| 2  | local_temperature (×10, offset applied) | value | report | |
 | 3  | current_heating_setpoint (×10) | value | set/report | |
 | 4  | battery (%) | value | report | |
 | 5  | fault (none/stall/no_movement/sensor) | enum | report | |
 | 6  | calibrate (trigger) | bool | set | Ad |
-| 7  | stall_sensitivity (3–30 próbek) | value | set/report | |
+| 7  | stall_sensitivity (3–30 samples) | value | set/report | |
 | 8  | battery_mv | value | report | |
-| 9  | local_temperature_calibration (×10, trwała) | value | set/report | 1 |
+| 9  | local_temperature_calibration (×10, persistent) | value | set/report | 1 |
 | 10 | system_mode (heat/off) + control_mode (auto/manual/off) | enum | set/report | |
 | 11 | proportional_band (×10) | value | set/report | P |
 | 12 | window_detection | bool | report | |
-| 13 | window_open_time (min, 0 = wył.) + window_detection_enabled (ON = 20 min) | value | set/report | 2 |
-| 16 | child_lock | bool | set/report | długie − |
-| 17 | boost_heating | bool | set/report | długie + |
+| 13 | window_open_time (min, 0 = off) + window_detection_enabled (ON = 20 min) | value | set/report | 2 |
+| 16 | child_lock | bool | set/report | long − |
+| 17 | boost_heating | bool | set/report | long + |
 | 18 | auto_lock | bool | set/report | 3 |
 | 19 / 20 | min/max_temperature (°C) | value | set/report | 4 / 5 |
 | 21 | boost_time (s) | value | set/report | 6 |
-| 22 | descale_interval (dni, 0 = wył.) | value | set/report | 8 |
+| 22 | descale_interval (days, 0 = off) | value | set/report | 8 |
 | 23 | display_flip | bool | set/report | 9 |
 | 24 | display_always_on | bool | set/report | L |
 | 25 | motor_speed (10–90 %) | value | set/report | n |
 | 26 | lcd_brightness (1–8) | value | set/report | J |
 | 27 | battery_type (aa / lifepo4) | enum | set/report | b |
-| 28 | failsafe_time (0,5–12 h, ×2) | value | set/report | F |
+| 28 | failsafe_time (0.5–12 h, ×2) | value | set/report | F |
 
-Raporty: **stan** (DP 1–5, 8, 10, 12, 16, 17) po zdarzeniach i po końcu ruchu; **ustawienia**
-(DP 7, 9, 11, 13, 18–28) po starcie, po zapytaniu modułu (0x08) i po zmianie (z HA lub menu).
-Wgrywanie konwertera bez restartu Z2M: MQTT `zigbee2mqtt/bridge/request/converter/save`
-`{"name":"trv_stm8.js","code":"..."}`.
+Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves and at the end of a move;
+**settings** (DP 7, 9, 11, 13, 18–28) after boot, on module query (0x08) and after a change (from HA or the menu).
 
-## Noty / do dostrojenia
-- **Tryby:** climate w HA ma `heat`/`off` (HA nie zna `manual`). DP10 = 0 AUTO, 1 MANUAL, 2 OFF;
-  zapis `heat` wysyła 3 = wyjście z OFF do AUTO, a w AUTO/MANUAL bez zmian (heat od BT nie wybija
-  sterowania zaworem). Pełny tryb widać/ustawia się w `control_mode`. OFF: zawór 0 %, „OFF” na LCD,
-  +/- na głowicy wraca do AUTO. Opisy encji w Z2M po angielsku.
-- **Okno (detekcja po spadku temperatury)** działa tylko w AUTO — w MANUAL zaworem steruje
-  BT z własnym czujnikiem okna; przy BT można ją wyłączyć (`window_detection_enabled` = OFF).
-- **Better Thermostat — tryb „Direct Valve Based" (główny, najdokładniejszy):** BT sam
-  liczy % otwarcia (algorytm Time Based / TPI / MPC v2 + zewn. czujnik) i pisze go do
-  `number.<trv>_valve_opening_degree`. Dlatego DP 1 nosi tę nazwę — BT rozpoznaje po niej
-  TRV ze sterowaniem zaworem i automatycznie dodaje opcję Direct Valve Based.
-  - Konfiguracja w BT: Calibration type = **Direct Valve Based**, mode = Time Based/TPI/MPC v2
-    (NIE Aggressive — nie liczy %). „Valve Max Opening" ogranicza górę zakresu.
-  - W FW odpowiada to trybowi **MANUAL_POS** (BT = mózg). Gdy HA/BT zamilknie > ~30 min,
-    FW sam przełącza na **AUTO** (wewnętrzny termostat, failsafe) — i wraca do MANUAL,
-    gdy BT znów zacznie pisać pozycję.
-  - `current_heating_setpoint` + `local_temperature_calibration` są wystawione dla trybów
-    Target/Offset Based oraz jako setpoint failsafe.
-- **Brak synchronizacji czasu** — celowo (FW bezczasowy, harmonogram w HA).
-- Typy wartości (value/enum/bool) muszą zgadzać się z `report_all()` i `handle_dp_set()`
-  w `uart_tuya.c`; przy zmianach DP aktualizuj oba miejsca równolegle.
+## Notes
+- **Modes:** the HA climate entity has `heat`/`off` (HA has no `manual`). DP10 = 0 AUTO, 1 MANUAL, 2 OFF; writing `heat`
+  sends 3 = leave OFF to AUTO, no change in AUTO/MANUAL (so `heat` from Better Thermostat does not break valve control).
+  The full mode is visible/settable in `control_mode`. OFF: valve 0 %, "OFF" on the LCD, +/− on the valve returns to AUTO.
+- **Open window detection (temperature drop)** works in AUTO only — in MANUAL the valve is driven by Better Thermostat
+  with its own window sensor; it can be disabled (`window_detection_enabled` = OFF).
+- **Better Thermostat — "Direct Valve Based"** (recommended): BT computes the opening (AI Time Based / TPI / MPC v2 with an
+  external room sensor) and writes it to `number.<trv>_valve_opening_degree`; BT detects the valve channel by this name.
+  - BT config: calibration type **Direct Valve Based**, mode MPC v2 / TPI / AI Time Based (not Aggressive).
+    Raise the tolerance to ~0.3 °C to limit motor moves.
+  - Firmware side this is **MANUAL** (BT is the brain). If HA/BT stays silent longer than `failsafe_time`, the firmware
+    switches to **AUTO** (built-in thermostat) and returns to MANUAL when BT writes a position again.
+  - `current_heating_setpoint` and `local_temperature_calibration` are exposed for Target/Offset Based modes and as the
+    failsafe setpoint.
+- **No time sync** — on purpose (the firmware has no clock; schedules live in HA).
+- Value types (value/enum/bool) must match `report_all()` / `report_settings()` and `handle_dp_set()` in `uart_tuya.c`;
+  update both sides together when changing datapoints.
