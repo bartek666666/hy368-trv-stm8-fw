@@ -106,7 +106,8 @@ const definition = {
     meta: {
         // [dpid, 'property', valueConverter] — zgodne z uart_tuya.h
         tuyaDatapoints: [
-            [1, 'valve_opening_degree', tuya.valueConverter.raw],          // DP_POSITION % (BT Direct Valve)
+            // optimistic: false — HA pokazuje pozycję zgłoszoną przez głowicę (raporty co 3 s w ruchu), nie zadaną
+            [1, 'valve_opening_degree', tuya.valueConverter.raw, {optimistic: false}],   // DP_POSITION % (BT Direct Valve)
             [2, 'local_temperature', tuya.valueConverter.divideBy10],      // DP_LOCAL_TEMP ×10
             [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10],// DP_TARGET ×10
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %

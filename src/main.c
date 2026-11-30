@@ -135,9 +135,12 @@ void main(void)
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
-        {   /* koniec ruchu -> raport pozycji końcowej (raport po komendzie łapie pozycję sprzed ruchu) */
+        {   /* w trakcie ruchu raport pozycji co 3 s (HA widzi faktyczną pozycję), koniec ruchu -> raport końcowy */
             static uint8_t was_busy;
+            static uint32_t t_mv;
             uint8_t busy = motor_is_busy();
+            if (busy && !was_busy) t_mv = g_ms;
+            if (busy && due(&t_mv, 3000)) uart_request_report();
             if (was_busy && !busy) uart_request_report();
             was_busy = busy;
         }
