@@ -49,4 +49,8 @@ After the first flash the valve calibrates itself; then pair it from the menu (P
 
 ## Notes
 Hobby project, no warranty — flashing erases the stock MCU firmware (make a backup). No vendor code is included in
-this repository. Source comments are mostly in Polish.
+this repository. Source comments are mostly in Polish. `probe/` holds the small test programs used while
+reverse-engineering the board (pins, LCD, stall detection) — kept for reference.
+
+## License
+MIT — see [LICENSE](LICENSE).
