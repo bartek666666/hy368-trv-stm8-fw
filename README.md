@@ -49,6 +49,12 @@ After the first flash the valve calibrates itself; then pair it from the menu (P
 
 ![SWIM wiring](docs/swim-wiring.png)
 
+### Flashing from Android
+`android/` — **STM8 SWIM Flasher**, an Android app (no root) that backs up and flashes the valve with an ST-Link V2
+connected through USB OTG; it can also wake the valve via MQTT (`display_always_on`). See
+[android/README.md](android/README.md). The app is a port of stm8flash's ST-Link code and is licensed GPL-2.0-or-later
+(the rest of this repository is MIT).
+
 ## Zigbee2MQTT
 `z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
 
@@ -58,4 +64,4 @@ this repository. Source comments are mostly in Polish. `probe/` holds the small 
 reverse-engineering the board (pins, LCD, stall detection) — kept for reference.
 
 ## License
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE), except `android/` (GPL-2.0-or-later, see [android/LICENSE](android/LICENSE)).
