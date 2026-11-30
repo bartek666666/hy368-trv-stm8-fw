@@ -102,7 +102,7 @@ The **SET** icon is lit while the setpoint is being changed on the valve.
 
 | Property | Access | Range | Default | Menu | Description |
 |---|---|---|---|---|---|
-| `calibrate` | write | ON | — | Ad | Starts stroke calibration: close to the end stop, open fully (measures opening time), close again (measures closing time). Clears a motor fault. |
+| `calibrate` | write | ON | — | Ad | Starts stroke calibration: open to the end stop, close fully (measures closing time = stroke), open again (measures opening time). Clears a motor fault. |
 | `motor_speed` | read/write | 10–90 %, step 10 | 90 % | n | Motor PWM duty. Lower = quieter, slower, weaker closing force. Too low (≈ 30 % on some valves) may stop before the end and look like an end stop. A change starts a calibration 5 s later (so dragging the HA slider does not start several). |
 | `stall_sensitivity` | read/write | 3–30 samples | 9 | — | End stop = this many consecutive "motor stopped" samples (back-EMF). Higher = stronger final press, lower = earlier stop. |
 

@@ -110,7 +110,7 @@ static void start_move(mstate_t st){
     s_run_ms = 0; s_stall_cnt = 0; s_pwm_sub = 0; s_blank_t = (uint16_t)inrush_blank_ms() * 10;
     s_pwm_on = g_cfg.motor_pwm;
     s_tdiv = 0; s_tdiv_n = (s_pwm_on >= 60) ? 1 : (s_pwm_on >= 30) ? 2 : 4;
-    s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN || st == ST_CAL_OPEN2);
+    s_dir_open = (st == ST_OPEN || st == ST_CAL_OPEN || st == ST_CAL_OPEN2 || st == ST_HOME);
     s_acc8 = 0; s_open_q8 = 256;
     if (st == ST_OPEN && g_cfg.valve_open_ms && g_cfg.valve_max_ms) {
         uint32_t q = ((uint32_t)g_cfg.valve_max_ms << 8) / g_cfg.valve_open_ms;
@@ -152,7 +152,8 @@ static uint32_t s_cal_at;
 void motor_calibrate_later(uint8_t src){ s_cal_req = src; s_cal_at = g_ms + CAL_DEFER_MS; }
 
 /* auto-start po resecie — bez ingerencji użytkownika (naprawia bolączkę stocku).
- * Mamy kalibrację w EEPROM -> szybki homing (dojazd do zamknięcia = pozycja 0).
+ * Mamy kalibrację w EEPROM -> szybki homing do OTWARCIA (= pozycja max): trzpień schowany do montażu,
+ * mniejsze obciążenie niż przy zamykaniu (sprężyna zaworu), awaria = kaloryfer otwarty.
  * Brak kalibracji (pierwszy start) -> pełna auto-kalibracja skoku. */
 void motor_autostart(void)
 {
@@ -227,8 +228,8 @@ void motor_service(void)
             } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR; }
         } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
-    case ST_HOME:        /* dojazd do zamknięcia -> pozycja referencyjna 0 */
-        if (stalled) { s_pos_ms = 0; enter_brake(); }
+    case ST_HOME:        /* dojazd do otwarcia -> pozycja referencyjna max */
+        if (stalled) { s_pos_ms = g_cfg.valve_max_ms; enter_brake(); }
         else if (s_run_ms > move_timeout_ms()) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
         break;
 

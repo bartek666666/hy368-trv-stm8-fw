@@ -33,7 +33,7 @@ switches off again after 10 s without touching (fading out gradually at high bri
 | `E1` | motor fault — blocked pin / valve stuck / no movement; retried automatically every 10 s |
 | `E2` | temperature sensor fault (NTC open / short) |
 | `Ad 1` / `Ad 2` / `Ad 3` | calibration in progress (closing / opening / closing again) |
-| `--` + ⌂ | going to the closed end stop (position zero) after power-up |
+| `--` + ⌂ | going to the open end stop (reference position) after power-up |
 
 | Icon | Meaning |
 |---|---|
@@ -81,8 +81,10 @@ last item the menu closes.
 1. All segments on for 2 s (display test).
 2. `Ad 5` … `Ad 1` countdown — time to mount the valve on the radiator.
 3. **Not calibrated yet** (first start after flashing, after a factory reset): full calibration `Ad 1` → `Ad 2` →
-   `Ad 3` — closes to the end stop, opens fully (measures the opening time), closes again (measures the closing time).
-   **Calibrated:** `--` + ⌂ — drives to the closed end stop to find position zero.
+   `Ad 3` — opens to the end stop, closes fully (measures the closing time = stroke), opens again (measures the opening
+   time).
+   **Calibrated:** `--` + ⌂ — retracts the pin to the open end stop (reference position), then goes to the target. The
+   pin is retracted after every battery insert, so the valve can be mounted without force.
 4. Display off; the valve regulates.
 
 Calibrate again (menu **Ad**) after moving the valve to another radiator. End stops are detected from the motor
