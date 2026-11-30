@@ -33,6 +33,8 @@ Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)** · uni
 ![STM8L052C6 pinout](docs/stm8l052c6-pinout.png)
 
 ## Build and flash
+Prebuilt firmware, the Z2M converter and the Android APK: **[Releases](https://github.com/bartek666666/hy368-trv-stm8-fw/releases)**.
+
 Requires [SDCC](https://sdcc.sourceforge.net/), [stm8flash](https://github.com/vdudouyt/stm8flash) and an ST-Link V2
 (SWIM). Power the board either from the ST-Link 3.3 V (batteries out — fine for flashing, too weak for the motor) or from
 the batteries (ST-Link 3.3 V unconnected) — see [docs/hardware.md](docs/hardware.md).
