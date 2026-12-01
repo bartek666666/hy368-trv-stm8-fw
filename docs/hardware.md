@@ -1,8 +1,10 @@
 # Hardware
 
-## Supported board: STM8L052C6 (48 pins), e.g. V3.2-20200709 `HY368MB-RT-VB-ZBT`
+## Supported boards: STM8L052C6 (48 pins), e.g. V3.2-20200709 and V4.0-20201124 `HY368MB-RT-VB-ZBT`
 
-![V3.2 board with STM8L052C6](board-v32-stm8.jpg)
+| V3.2-20200709 | V4.0-20201124 |
+|---|---|
+| ![V3.2 board with STM8L052C6](board-v32-stm8.jpg) | ![V4.0 board with STM8L052C6](board-v40-stm8.jpg) |
 
 Programming pads **V S G R** = VDD · SWIM · GND · RST.
 
@@ -31,7 +33,9 @@ Programming pads **V S G R** = VDD · SWIM · GND · RST.
 
 ![ST-Link V2 SWIM wiring](swim-wiring.png)
 
-On the V3.2 board: ST-Link **SWIM → S**, **RST → R**, **GND → G**, and power either way:
+![Valve with batteries out, ST-Link wired to the pads](flashing-wired.jpg)
+
+On the V3.2 / V4.0 boards: ST-Link **SWIM → S**, **RST → R**, **GND → G**, and power either way:
 
 - **A — from the ST-Link:** batteries out, ST-Link **3.3 V → V**. Enough to read and flash (clones give ~2.9 V);
   not enough to drive the motor (no calibration test in this mode).

@@ -6,8 +6,7 @@
 ![Zigbee2MQTT](https://img.shields.io/badge/Zigbee2MQTT-2.x-FFC135)
 
 <p align="center">
-  <img src="https://www.zigbee2mqtt.io/images/devices/HY368.png" alt="Moes HY368 / ZTRV-368 radiator valve" width="260"><br>
-  <sub>Moes HY368 / ZTRV-368 (Tuya <code>TS0601</code>) — image: <a href="https://www.zigbee2mqtt.io/devices/HY368.html">Zigbee2MQTT docs</a></sub>
+  <img src="docs/valve.jpg" alt="Moes HY368 / ZTRV-368 radiator valve" width="300">
 </p>
 
 Custom firmware for the Moes HY368 / ZTRV-368 thermostatic radiator valve (Tuya `TS0601`) with an **STM8L052C6** MCU.
@@ -29,16 +28,16 @@ and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assi
 - **[Hardware](docs/hardware.md)** — pinout, flashing wiring, board photos; **[V8.1 board](docs/v81-board.md)** (unsupported).
 
 ## Hardware — does my valve fit?
-Only boards with the **48-pin STM8L052C6** (e.g. V3.2-20200709; 4 pads **V S G R** = VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
+Only boards with the **48-pin STM8L052C6** (e.g. V3.2-20200709, V4.0-20201124; 4 pads **V S G R** = VDD, SWIM, GND, RST). **V8.1-20220516 `HY368MB-RT-VB-ZBT`**
 boards use a 64-pin MCU from another vendor (not STM8) — **not supported**. Hint without opening the valve:
 Z2M → *About* → "MCU module" version (author's units: 1.0.3 / 1.0.8 / 1.1.8 / 2.0.0 = STM8; 0.0.1 / 1.1.12 = V8.1).
 The `_TZE200_…` manufacturer name does **not** identify the board. When in doubt, count the MCU pins: 48 = OK, 64 = no.
 
 Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)** · unidentified V8.1 MCU: **[docs/v81-board.md](docs/v81-board.md)** (help welcome).
 
-| Supported (STM8L052C6) | Not supported (V8.1, 64-pin) |
-|---|---|
-| ![V3.2 board](docs/board-v32-stm8.jpg) | ![V8.1 board](docs/board-v81-unsupported.jpg) |
+| Supported: V3.2 (STM8L052C6) | Supported: V4.0 (STM8L052C6) | Not supported (V8.1, 64-pin) |
+|---|---|---|
+| ![V3.2 board](docs/board-v32-stm8.jpg) | ![V4.0 board](docs/board-v40-stm8.jpg) | ![V8.1 board](docs/board-v81-unsupported.jpg) |
 
 ![STM8L052C6 pinout](docs/stm8l052c6-pinout.png)
 
@@ -67,7 +66,11 @@ connected through USB OTG; it can also wake the valve via MQTT (`display_always_
 [android/README.md](android/README.md). The app is a port of stm8flash's ST-Link code and is licensed GPL-2.0-or-later
 (the rest of this repository is MIT).
 
-<p align="center"><img src="android/docs/screenshot-en.png" alt="STM8 SWIM Flasher main screen" width="360"></p>
+<p align="center">
+  <img src="docs/flashing-wired.jpg" alt="Valve with batteries out, ST-Link wired to the V S G R pads" width="380">
+  <img src="docs/flashing-phone.jpg" alt="STM8 SWIM Flasher on a phone after a verified write" width="190">
+  <img src="android/docs/screenshot-en.png" alt="STM8 SWIM Flasher main screen" width="300">
+</p>
 
 ## Zigbee2MQTT
 `z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
