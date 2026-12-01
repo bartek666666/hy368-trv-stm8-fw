@@ -1,5 +1,15 @@
 # HY368 / ZTRV-368 TRV — custom STM8 firmware
 
+[![Release](https://img.shields.io/github/v/release/bartek666666/hy368-trv-stm8-fw)](https://github.com/bartek666666/hy368-trv-stm8-fw/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![MCU](https://img.shields.io/badge/MCU-STM8L052C6-03234B)
+![Zigbee2MQTT](https://img.shields.io/badge/Zigbee2MQTT-2.x-FFC135)
+
+<p align="center">
+  <img src="https://www.zigbee2mqtt.io/images/devices/HY368.png" alt="Moes HY368 / ZTRV-368 radiator valve" width="260"><br>
+  <sub>Moes HY368 / ZTRV-368 (Tuya <code>TS0601</code>) — image: <a href="https://www.zigbee2mqtt.io/devices/HY368.html">Zigbee2MQTT docs</a></sub>
+</p>
+
 Custom firmware for the Moes HY368 / ZTRV-368 thermostatic radiator valve (Tuya `TS0601`) with an **STM8L052C6** MCU.
 The Zigbee module (Tuya EFR32) stays stock — the MCU firmware talks to it over the Tuya MCU serial protocol (55AA),
 and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assistant.
