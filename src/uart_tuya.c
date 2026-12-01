@@ -107,6 +107,8 @@ static void report_all(void)
     dp_add(c, DP_FAULT,      0x04, ntc_fault() ? 3 : (uint8_t)motor_get_fault(), 1);
     dp_add(c, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
     dp_add(c, DP_BOOST,      0x01, thermostat_boost_active(), 1);
+    { uint8_t ph = motor_cal_phase();      /* kalibracja w toku (fazy 1–3; 4 = bazowanie) — przełącznik w HA wraca na OFF */
+      dp_add(c, DP_CALIBRATE, 0x01, ph >= 1 && ph <= 3, 1); }
     dp_add(c, DP_BATT_MV,    0x02, battery_get_mv(), 4);
     dp_flush(c);
 }
@@ -159,7 +161,10 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_TARGET:    /* w MANUAL zaworem steruje BT, a jego nastawa jest „robocza” (12, 6,5 °C przy
                                 * zamykaniu) — odesłana w raporcie BT brał ją za zmianę ręczną i przejmował
                                 * (2026-11-29/30). Ignoruj: zostaje nastawa użytkownika (failsafe AUTO). */
-                               if (thermostat_get_mode() != MODE_MANUAL_POS) thermostat_set_target((int16_t)val);
+                               if (thermostat_get_mode() != MODE_MANUAL_POS) {
+                                   thermostat_set_target((int16_t)val);
+                                   cfg_save();               /* nastawa z HA przetrwa reset (zapis tylko zmienionych bajtów) */
+                               }
                                break;                                                /* ×10 °C */
             case DP_MODE:      if (val <= MODE_OFF) thermostat_set_mode((tmode_t)val);       /* 0 auto, 1 manual, 2 off */
                                else if (val == 3 && thermostat_get_mode() == MODE_OFF)      /* 3 = „heat” z HA/BT: */

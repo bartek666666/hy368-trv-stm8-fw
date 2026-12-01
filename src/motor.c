@@ -170,7 +170,8 @@ uint8_t motor_get_percent(void)
     if (s_state == ST_IDLE && d <= 50) return s_target_pct;   /* stoi u celu: raportuj cel (100 %, nie 98 %) */
     /* w kalibracji pozycja liczona do starego skoku może go przekroczyć (raporty co 3 s pokazały 166 %) */
     if (s_pos_ms >= g_cfg.valve_max_ms) return 100;
-    return (uint8_t)(((uint32_t)s_pos_ms * 100u) / g_cfg.valve_max_ms);
+    /* zaokrąglenie, nie obcięcie: po zamykaniu pozycja stoi tuż pod celem i obcięcie dawało cel−1 % (84 -> 83) */
+    return (uint8_t)(((uint32_t)s_pos_ms * 100u + g_cfg.valve_max_ms / 2u) / g_cfg.valve_max_ms);
 }
 uint8_t motor_cal_phase(void){ return s_state==ST_CAL_OPEN ? 1 : s_state==ST_CAL_CLOSE ? 2 : s_state==ST_CAL_OPEN2 ? 3 : s_state==ST_HOME ? 4 : 0; }
 uint8_t motor_is_busy(void){ return (s_state!=ST_IDLE && s_state!=ST_ERR); }
