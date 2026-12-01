@@ -13,6 +13,9 @@ void    thermostat_set_mode(tmode_t m);
 void    thermostat_set_manual_pos(uint8_t pct);
 void    thermostat_set_pband(uint8_t pb_x10);   /* pasmo proporcjonalne ×10 °C */
 int16_t thermostat_get_target(void);        /* ×10 °C */
+void    thermostat_set_ha_setpoint(int16_t t_x10);  /* MANUAL: nastawa robocza BT, tylko do raportu */
+void    thermostat_clear_ha_setpoint(void);
+int16_t thermostat_get_report_target(void); /* MANUAL: echo nastawy BT, inaczej nastawa użytkownika */
 tmode_t thermostat_get_mode(void);
 void    thermostat_notify_rx(void);         /* wołać przy odebraniu ramki z HA (reset failsafe) */
 uint8_t thermostat_window_open(void);       /* 1 = wykryto otwarte okno (zawór zamknięty) */

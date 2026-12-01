@@ -24,6 +24,7 @@
 
 static tmode_t s_mode    = MODE_AUTO;
 static int16_t s_target  = 210;   /* 21.0 °C ×10 */
+static int16_t s_ha_sp   = -1;    /* nastawa robocza BT w MANUAL (×10, tylko raport/RAM), -1 = brak */
 static uint8_t s_last_pos = 0;
 static uint16_t s_silence = 0;    /* [s] od ostatniej komendy z HA */
 static uint32_t s_descale = 0;    /* [s] licznik do odkamieniania */
@@ -48,6 +49,20 @@ void thermostat_set_target(int16_t t_x10)
     if (t_x10 > hi) t_x10 = hi;
     s_target = t_x10;
     g_cfg.last_setpoint = (uint8_t)(t_x10 / 5);
+}
+/* MANUAL: BT 2.0.0 pisze nastawę roboczą i oczekuje jej echa (inaczej „setpoint_not_applied”);
+ * odsyłamy ją w raporcie, ale regulacja/failsafe/EEPROM zostają przy nastawie użytkownika */
+void thermostat_set_ha_setpoint(int16_t t_x10)
+{
+    int16_t lo = (int16_t)g_cfg.sp_min * 10, hi = (int16_t)g_cfg.sp_max * 10;
+    if (t_x10 < lo) t_x10 = lo;
+    if (t_x10 > hi) t_x10 = hi;
+    s_ha_sp = t_x10;
+}
+void thermostat_clear_ha_setpoint(void)     { s_ha_sp = -1; }
+int16_t thermostat_get_report_target(void)
+{
+    return (s_mode == MODE_MANUAL_POS && s_ha_sp >= 0) ? s_ha_sp : s_target;
 }
 /* korekta temperatury z HA (wspólna z menu 1, trwała); zapis tylko przy zmianie — BT może pisać często */
 void thermostat_set_offset(int16_t off_x10)

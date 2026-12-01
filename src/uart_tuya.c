@@ -99,7 +99,7 @@ static void report_all(void)
     uint8_t c = s_report_cmd;
     s_report_cmd = CMD_DP_REPORT;
     dp_add(c, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)thermostat_get_temp(), 4);
-    dp_add(c, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_target(), 4);
+    dp_add(c, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_report_target(), 4);
     dp_add(c, DP_POSITION,   0x02, motor_get_percent(), 4);
     dp_add(c, DP_BATTERY,    0x02, battery_get_pct(), 4);
     dp_add(c, DP_MODE,       0x04, (uint8_t)thermostat_get_mode(), 1);
@@ -158,10 +158,12 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
         for (k=0;k<vlen && k<4;k++) val=(val<<8)|v[k];
         switch (dpid) {
             case DP_POSITION:  thermostat_set_manual_pos((uint8_t)val); break; /* -> MANUAL */
-            case DP_TARGET:    /* w MANUAL zaworem steruje BT, a jego nastawa jest „robocza” (12, 6,5 °C przy
-                                * zamykaniu) — odesłana w raporcie BT brał ją za zmianę ręczną i przejmował
-                                * (2026-11-29/30). Ignoruj: zostaje nastawa użytkownika (failsafe AUTO). */
-                               if (thermostat_get_mode() != MODE_MANUAL_POS) {
+            case DP_TARGET:    /* w MANUAL zaworem steruje BT, a jego nastawa jest „robocza” (7,5…12 °C).
+                                * BT 2.0.0 rozpoznaje echo własnego zapisu i bez niego zgłasza
+                                * „setpoint_not_applied” -> tylko odeślij; nastawa użytkownika (failsafe AUTO,
+                                * EEPROM) bez zmian (2026-12-01; wcześniej ignorowana, 2026-11-29/30). */
+                               if (thermostat_get_mode() == MODE_MANUAL_POS) thermostat_set_ha_setpoint((int16_t)val);
+                               else {
                                    thermostat_set_target((int16_t)val);
                                    cfg_save();               /* nastawa z HA przetrwa reset (zapis tylko zmienionych bajtów) */
                                }

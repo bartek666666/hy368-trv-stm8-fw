@@ -227,6 +227,7 @@ void ui_event(uint8_t ev)
         if (g_cfg.key_lock) { lock_feedback(); break; }
         if (thermostat_get_mode() == MODE_OFF) thermostat_set_mode(MODE_AUTO);   /* +/- wyłącza OFF */
         thermostat_set_target((int16_t)(thermostat_get_target() + (ev == EV_SHORT_PLUS ? 5 : -5)));
+        thermostat_clear_ha_setpoint();   /* zmiana na głowicy ma pójść w raporcie, nie echo BT */
         s_dirty = 1; s_set_adj = 1; uart_request_report();
         break;
     default: break;
