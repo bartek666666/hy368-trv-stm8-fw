@@ -67,6 +67,8 @@ connected through USB OTG; it can also wake the valve via MQTT (`display_always_
 [android/README.md](android/README.md). The app is a port of stm8flash's ST-Link code and is licensed GPL-2.0-or-later
 (the rest of this repository is MIT).
 
+<p align="center"><img src="android/docs/screenshot-en.png" alt="STM8 SWIM Flasher main screen" width="360"></p>
+
 ## Zigbee2MQTT
 `z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
 
