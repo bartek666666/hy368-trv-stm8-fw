@@ -53,7 +53,6 @@ VDD on pin 1, RESET on pin 2, 32.768 kHz crystal on pins 5/6, GND on pins 22 and
 (via ~100 Ω). It answers neither SWIM nor ARM SWD. Ruled out by datasheet comparison: STM8L052R8, HC32L136,
 Nuvoton ML51/54/56, Holtek HT67F, TI MSP430FR4133, Renesas RL78/L12, Hycon HY11P13, Fudan FM33LG0.
 
-Workaround: move a 48-pin STM8 board (with this firmware) into the V8.1 housing.
 
 Full details — known pins, what was tried, ruled-out MCUs: **[v81-board.md](v81-board.md)**.
 
