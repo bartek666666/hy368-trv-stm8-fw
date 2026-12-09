@@ -32,12 +32,30 @@
 #define DP_BRIGHT    26   /* menu J: jasność ekranu 1..8 */
 #define DP_BAT_TYPE  27   /* menu b: typ baterii enum 0 = AA, 1 = LiFePO4 */
 #define DP_FAILSAFE  28   /* menu F: czas failsafe w półgodzinach 1..24 */
+/* raport ostatniej kalibracji (wysyłany z ustawieniami, też sam po każdej kalibracji) */
+#define DP_CAL_OPEN1 29   /* report: czas fazy 1 (otwieranie) [ms], 0 = nieosiągnięta */
+#define DP_CAL_CLOSE 30   /* report: czas fazy 2 (zamykanie = skok) [ms] */
+#define DP_CAL_OPEN2 31   /* report: czas fazy 3 (otwieranie) [ms] */
+#define DP_CAL_SPEED 32   /* report: prędkość [%] w tej kalibracji */
+#define DP_CAL_SENS  33   /* report: czułość krańca w tej kalibracji */
+#define DP_CAL_MINMV 34   /* report: minimum napięcia baterii pod obciążeniem [mV] (~0,2 V) */
+#define DP_CAL_RESULT 36  /* report: wynik ostatniej kalibracji enum 0 OK, 1 fałszywy kraniec, 2 kraniec niewykryty */
+#define DP_AT_MIN_SPEED 37 /* set/report: minimalna prędkość autodoboru [%] 40..90 co 10 (= menu U) */
+#define DP_AT_TRACE  39   /* report: stan autodoboru spakowany (autotune_trace()) — diagnostyka */
+#define DP_FALSE_ENDS 38  /* report: fałszywe krańce w normalnej pracy od startu FW (seria 3 = ping-pong) */
+#define DP_TX_LOST   40   /* report: ramki do modułu porzucone bez potwierdzenia od startu FW (diag) */
+#define DP_TX_OVF    41   /* report: ramki wyrzucone z pełnej kolejki, zanim poszły, od startu FW (diag) */
+#define DP_ACK_MAX   42   /* report: najdłuższy czas potwierdzenia ramki przez moduł [ms] od startu FW (diag) */
+#define DP_ACK_LATE  43   /* report: potwierdzenia po porzuceniu ramki (spóźnione) od startu FW (diag) */
+#define DP_ACK_SEQ   44   /* report: potwierdzenia z innym seq niż ramka w locie od startu FW (diag) */
+#define DP_AUTOTUNE  35   /* set 1 = start autodoboru; report enum 0 idle, 1 trwa, 2 OK, 3 nieudany */
 
 void uart_init(void);
 void uart_poll(void);
 void uart_rx_isr(void) __interrupt(IRQ_USART1_RX);
 void uart_request_report(void);   /* zaznacz do wysłania raport stanu */
 void uart_request_settings(void); /* zaznacz do wysłania raport ustawień (menu) */
+void uart_request_cal(uint8_t repeat); /* wynik kalibracji/autodoboru (DP 29–40); repeat = powtórki po 30 s i 120 s */
 uint8_t uart_idle(void);          /* 1 = można spać (brak ruchu na UART) */
 void uart_request_pairing(void);  /* każ modułowi wejść w tryb parowania (re-join) */
 uint8_t uart_net_joined(void);    /* 1 = moduł zgłasza dołączenie do sieci */

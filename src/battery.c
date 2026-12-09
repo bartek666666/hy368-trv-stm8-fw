@@ -18,11 +18,28 @@ static const uint16_t pvd_mv[7] = { 1850, 2050, 2260, 2450, 2650, 2850, 3050 };
 
 static uint16_t s_mv = 3200;
 
+/* śledzenie minimum pod obciążeniem (kalibracja): próg PVD schodzi w dół przy każdym przekroczeniu */
+#define TRACK_SETTLE 30                     /* ×0,1 ms: rozruch komparatora po zmianie progu (~8000 nop w pvd_below) */
+static volatile uint8_t s_trk_on = 0, s_trk_lvl, s_trk_hit, s_trk_wait;
+
+static void pvd_level(uint8_t lvl)
+{
+    PWR_CSR1 = (uint8_t)((PWR_CSR1 & ~PWR_CSR1_PLS_MASK) | (uint8_t)(lvl << 1) | PWR_CSR1_PVDE);
+}
+
+/* VDD poniżej progu lvl (i powyżej lvl-1) -> napięcie baterii, jak w battery_sample() */
+static uint16_t lvl_to_bat_mv(uint8_t lvl)
+{
+    uint16_t vdd = (lvl == 0) ? (uint16_t)(pvd_mv[0] - 100)
+                              : (uint16_t)((pvd_mv[lvl-1] + pvd_mv[lvl]) / 2);
+    return vdd + BAT_DIODE_DROP_MV;
+}
+
 /* true gdy VDD < próg PLS=lvl (zał.: PVDOF=1 poniżej progu — DO WALIDACJI) */
 static uint8_t pvd_below(uint8_t lvl)
 {
     uint16_t t;
-    PWR_CSR1 = (uint8_t)((PWR_CSR1 & ~PWR_CSR1_PLS_MASK) | (uint8_t)(lvl << 1) | PWR_CSR1_PVDE);
+    pvd_level(lvl);
     for (t = 0; t < 8000; t++) nop();      /* rozruch komparatora */
     return (PWR_CSR1 & PWR_CSR1_PVDOF) ? 1 : 0;
 }
@@ -30,16 +47,44 @@ static uint8_t pvd_below(uint8_t lvl)
 void battery_sample(void)
 {
     uint8_t lvl;
-    uint16_t vdd = 3100;                    /* domyślnie: powyżej najwyższego progu */
+    uint16_t mv = 3100 + BAT_DIODE_DROP_MV; /* domyślnie: powyżej najwyższego progu */
+    if (s_trk_on) return;                   /* śledzenie minimum trzyma próg PVD */
     for (lvl = 0; lvl < 7; lvl++) {
-        if (pvd_below(lvl)) {               /* pierwszy próg, poniżej którego jest VDD */
-            vdd = (lvl == 0) ? (uint16_t)(pvd_mv[0] - 100)
-                             : (uint16_t)((pvd_mv[lvl-1] + pvd_mv[lvl]) / 2);
-            break;
-        }
+        if (pvd_below(lvl)) { mv = lvl_to_bat_mv(lvl); break; }   /* pierwszy próg, poniżej którego jest VDD */
     }
     PWR_CSR1 &= (uint8_t)~PWR_CSR1_PVDE;    /* wyłącz PVD (oszczędność) */
-    s_mv = vdd + BAT_DIODE_DROP_MV;         /* napięcie baterii = VDD + spadek diody */
+    s_mv = mv;                              /* napięcie baterii = VDD + spadek diody */
+}
+
+/* Minimum napięcia w ruchu: zaczyna od najwyższego progu; ISR co 0,1 ms sprawdza PVDOF i przy
+ * przekroczeniu (po rozruchu komparatora) obniża próg o jeden — łapie też krótkie spadki rozruchu.
+ * Rozdzielczość = progi PVD (~0,2 V). */
+void battery_track_start(void)
+{
+    s_trk_on = 0;
+    s_trk_lvl = 6; s_trk_hit = 0; s_trk_wait = TRACK_SETTLE;
+    pvd_level(6);
+    s_trk_on = 1;
+}
+
+void battery_track_poll(void)
+{
+    if (!s_trk_on) return;
+    if (s_trk_wait) { s_trk_wait--; return; }
+    if (!(PWR_CSR1 & PWR_CSR1_PVDOF)) return;
+    s_trk_hit = 1;                          /* VDD zeszło poniżej progu s_trk_lvl */
+    if (s_trk_lvl) { s_trk_lvl--; pvd_level(s_trk_lvl); s_trk_wait = TRACK_SETTLE; }
+    else s_trk_on = 2;                      /* poniżej najniższego progu: koniec skali (dalej stoi) */
+}
+
+uint16_t battery_track_stop(void)
+{
+    uint8_t end = (s_trk_on == 2), lvl = s_trk_lvl, hit = s_trk_hit;
+    s_trk_on = 0;
+    PWR_CSR1 &= (uint8_t)~PWR_CSR1_PVDE;
+    if (!hit) return 3100 + BAT_DIODE_DROP_MV;          /* ani razu poniżej 3,05 V VDD: nasycenie */
+    /* najniższy przekroczony próg = ten, z którego ostatnio zeszliśmy (lvl+1); na końcu skali 0 */
+    return lvl_to_bat_mv(end ? 0 : (uint8_t)(lvl + 1));
 }
 
 uint16_t battery_get_mv(void) { return s_mv; }

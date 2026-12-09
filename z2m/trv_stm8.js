@@ -30,9 +30,11 @@ const definition = {
     model: 'TRV_STM8_DIY',
     vendor: 'DIY',
     description: 'Radiator valve (TRV) with custom STM8L052 firmware',
-    // datapoints + magic packet + zapytanie o stan po announce; bez synchronizacji czasu
-    // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat)
-    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true})],
+    // datapoints + magic packet + zapytanie o stan po announce i po configure; bez synchronizacji czasu
+    // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat).
+    // queryOnConfigure: przy nowym parowaniu announce przychodzi przed interview (definicja jeszcze
+    // niepodpięta -> brak zapytania, ustawienia `unknown`); configure biegnie po interview.
+    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true, queryOnConfigure: true})],
     exposes: [
         // regulacja: setpoint + temperatura lokalna + tryb
         e.climate()
@@ -55,8 +57,9 @@ const definition = {
             .withDescription('Auto mode proportional band: this many °C below setpoint = valve 100% (menu P)'),
         e.binary('calibrate', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Start valve stroke calibration'),
-        e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement', 'sensor'])
-            .withDescription('Fault: stall/no_movement = E1 (motor), sensor = E2 (NTC)'),
+        e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement', 'sensor', 'ping_pong'])
+            .withDescription('Fault: stall/no_movement = E1 (motor), sensor = E2 (NTC), ' +
+                'ping_pong = E3 (repeated false end stops, waits for calibration or autotune)'),
         e.child_lock(),
         e.binary('boost_heating', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('BOOST: valve 100% for boost_time'),
@@ -99,6 +102,44 @@ const definition = {
         e.numeric('stall_sensitivity', ea.STATE_SET)
             .withValueMin(3).withValueMax(30).withValueStep(1)
             .withDescription('End stop = this many consecutive motor-stopped samples (default 9); higher = stronger closing force'),
+        e.enum('motor_autotune', ea.STATE_SET, ['start', 'idle', 'running', 'ok', 'failed'])
+            .withDescription('Motor speed/sensitivity auto-tune, only on request (quietest working set: speed autotune_min_speed-90%, sensitivity from 8 up/down by failure type, ' +
+                'two calibrations within 10%); write start; failed = previous settings restored (menu AU)'),
+        e.numeric('autotune_min_speed', ea.STATE_SET)
+            .withUnit('%').withValueMin(40).withValueMax(90).withValueStep(10)
+            .withDescription('Auto-tune starts at this motor speed; raise it if the quietest result does not close the valve tightly (menu U)'),
+        e.numeric('calibration_open1_time', ea.STATE).withUnit('ms')
+            .withDescription('Last calibration: phase 1 time (opening from any position), 0 = not reached'),
+        e.numeric('calibration_close_time', ea.STATE).withUnit('ms')
+            .withDescription('Last calibration: phase 2 time (closing = valve stroke), 0 = not reached'),
+        e.numeric('calibration_open2_time', ea.STATE).withUnit('ms')
+            .withDescription('Last calibration: phase 3 time (full opening), 0 = not reached'),
+        e.numeric('calibration_speed', ea.STATE).withUnit('%')
+            .withDescription('Motor speed used in the last calibration'),
+        e.numeric('calibration_sensitivity', ea.STATE)
+            .withDescription('End stop sensitivity used in the last calibration'),
+        e.numeric('calibration_min_battery_mv', ea.STATE).withUnit('mV')
+            .withDescription('Lowest battery voltage under motor load during the last calibration (PVD thresholds, ~0.2 V steps)'),
+        e.enum('calibration_result', ea.STATE, ['ok', 'false_end_stop', 'no_end_stop'])
+            .withDescription('Last calibration result: false_end_stop = stopped too early (raise sensitivity), ' +
+                'no_end_stop = end stop not detected in time (lower sensitivity)'),
+        e.numeric('false_end_stops', ea.STATE)
+            .withDescription('False end stops during normal operation since FW start; growing = marginal end stop detection ' +
+                '(raise sensitivity or run autotune). 3 in a row = recalibration, again = ping_pong fault'),
+        e.numeric('tx_lost', ea.STATE)
+            .withDescription('Frames to the Zigbee module dropped without acknowledgement since FW start (diagnostics; ' +
+                'each frame is retried up to 4 times). Growing = weak link or a busy module'),
+        e.numeric('tx_overflow', ea.STATE)
+            .withDescription('Frames dropped from the full send queue before they were sent, since FW start (diagnostics). ' +
+                'Growing = the firmware reports faster than the module accepts'),
+        e.numeric('ack_max', ea.STATE).withUnit('ms')
+            .withDescription('Longest time the Zigbee module took to acknowledge a frame since FW start (diagnostics)'),
+        e.numeric('ack_late', ea.STATE)
+            .withDescription('Acknowledgements that arrived after the frame was given up, since FW start (diagnostics)'),
+        e.numeric('ack_seq_mismatch', ea.STATE)
+            .withDescription('Acknowledgements with a sequence number other than the frame in flight, since FW start (diagnostics)'),
+        e.text('autotune_trace', ea.STATE)
+            .withDescription('Auto-tune diagnostics: last try number and result → next speed/sensitivity, try, direction, pass'),
         e.battery(),
         e.numeric('battery_mv', ea.STATE).withUnit('mV')
             .withDescription('Battery voltage (PVD thresholds, coarse steps)'),
@@ -114,7 +155,7 @@ const definition = {
             [3, 'current_heating_setpoint', tuya.valueConverter.divideBy10, {optimistic: false}],// DP_TARGET ×10
             [4, 'battery', tuya.valueConverter.raw],                       // DP_BATTERY %
             [5, 'fault', tuya.valueConverterBasic.lookup({                 // DP_FAULT
-                none: 0, stall: 1, no_movement: 2, sensor: 3})],
+                none: 0, stall: 1, no_movement: 2, sensor: 3, ping_pong: 4})],
             [6, 'calibrate', tuya.valueConverter.onOff],                  // DP_CALIBRATE
             [7, 'stall_sensitivity', tuya.valueConverter.raw],            // DP_STALL_SENS
             [8, 'battery_mv', tuya.valueConverter.raw],                   // DP_BATT_MV
@@ -145,6 +186,35 @@ const definition = {
             [27, 'battery_type', tuya.valueConverterBasic.lookup({        // DP_BAT_TYPE (enum)
                 aa: tuya.enum(0), lifepo4: tuya.enum(1)})],
             [28, 'failsafe_time', {from: (v) => v / 2, to: (v) => Math.round(v * 2)}],   // DP_FAILSAFE półgodziny
+            // raport ostatniej kalibracji (DP 29–34, z ustawieniami i sam po każdej kalibracji)
+            [29, 'calibration_open1_time', tuya.valueConverter.raw],
+            [30, 'calibration_close_time', tuya.valueConverter.raw],
+            [31, 'calibration_open2_time', tuya.valueConverter.raw],
+            [32, 'calibration_speed', tuya.valueConverter.raw],
+            [33, 'calibration_sensitivity', tuya.valueConverter.raw],
+            [34, 'calibration_min_battery_mv', tuya.valueConverter.raw],
+            [36, 'calibration_result', tuya.valueConverterBasic.lookup({   // DP_CAL_RESULT (enum)
+                ok: tuya.enum(0), false_end_stop: tuya.enum(1), no_end_stop: tuya.enum(2)})],
+            [37, 'autotune_min_speed', tuya.valueConverter.raw],         // DP_AT_MIN_SPEED %
+            [38, 'false_end_stops', tuya.valueConverter.raw],            // DP_FALSE_ENDS
+            [40, 'tx_lost', tuya.valueConverter.raw],                    // DP_TX_LOST
+            [41, 'tx_overflow', tuya.valueConverter.raw],                // DP_TX_OVF
+            [42, 'ack_max', tuya.valueConverter.raw],                    // DP_ACK_MAX ms
+            [43, 'ack_late', tuya.valueConverter.raw],                   // DP_ACK_LATE
+            [44, 'ack_seq_mismatch', tuya.valueConverter.raw],           // DP_ACK_SEQ
+            // DP_AT_TRACE: [31..24] próba, [23..16] prędkość, [15..8] czułość, [7..0] try<<6|dir<<4|pass<<2|wynik
+            [39, 'autotune_trace', {from: (v) => {
+                const b = v & 0xFF;
+                const res = ['ok', 'false_end', 'no_end', 'mismatch'][b & 3];
+                const dir = ['start', 'up', 'down', '?'][(b >> 4) & 3];
+                return `#${(v >>> 24) & 0xFF} ${res} → ${(v >> 16) & 0xFF}/${(v >> 8) & 0xFF} ` +
+                    `try ${b >> 6} ${dir} pass ${(b >> 2) & 3}`;
+            }}],
+            // DP_AUTOTUNE: zapis 'start' = 1, raport enum 0..3
+            [35, 'motor_autotune', {
+                to: (v) => (v === 'start' ? tuya.enum(1) : tuya.enum(0)),
+                from: (v) => ['idle', 'running', 'ok', 'failed'][v] ?? 'idle',
+            }],
         ],
     },
 };

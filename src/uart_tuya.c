@@ -11,6 +11,7 @@
 #include "battery.h"
 #include "thermostat.h"
 #include "power.h"
+#include "autotune.h"
 #include "uart_tuya.h"
 
 #define RXBUF 48
@@ -85,19 +86,108 @@ static uint8_t put_dp_val(uint8_t *b, uint8_t dpid, uint8_t type, uint32_t val, 
 /* Raport DP w kawałkach: moduł nie potwierdzał ramek z 65 B / 87 B danych (HW 2026-11-29),
  * 62 B przechodziło — więc ramka najwyżej DP_CHUNK B danych, reszta w kolejnej */
 #define DP_CHUNK 48
+
+/* Kolejka nadawania z potwierdzeniem (test7): moduł przepuszcza ~1 wiadomość / 5 s, a seria ramek
+ * wysłana na ślepo gubiła koniec — wynik kalibracji docierał po 24 min albo wcale (Wiatrołap,
+ * Ł2 podłogówka 12.2026). Jedna ramka w locie, potwierdzenie 0x05/0x06 z danymi 01 zdejmuje ją,
+ * brak w TX_ACK_MS -> ponowienie (ten sam seq), po TX_RETRIES porzucona (DP 40); pełna kolejka
+ * wyrzuca najstarszą niewysłaną (DP 41).
+ * Znacznik = grupa raportu + nr kawałka: nowszy raport tej samej grupy nadpisuje czekający. */
+#define TXQ_N      8
+/* test9 (1 s × 2): 31 bez ack; test10 (5 s × 1): 10 bez ack + 12 przepełnień, ack najpóźniej 5,9 s = zaraz po
+ * ponowieniu; test11 (1,5 s × 4): 3 bez ack, ale 8–12 ack-ów kopii (obcy seq) = zbędne ponowienia ⇒ 3 s */
+#define TX_ACK_MS  3000u
+#define TX_RETRIES 4
+#define TAG_STATE  0x10
+#define TAG_SET    0x20
+#define TAG_CAL    0x30
+#define TAG_DIAG   0x40
+typedef struct { uint8_t tag, cmd, len; uint8_t d[DP_CHUNK]; } txf_t;
+static txf_t    s_q[TXQ_N];               /* s_q[0] = głowa */
+static uint8_t  s_qn;                     /* ramek w kolejce */
+static uint8_t  s_wait;                   /* 1 = głowa wysłana, czeka na potwierdzenie */
+static uint8_t  s_tries;
+static uint16_t s_wseq;                   /* seq ramki w locie */
+static uint16_t s_tx_t;                   /* g_ms wysłania */
+static uint16_t s_tx0;                    /* g_ms pierwszego wysłania ramki w locie */
+static uint16_t s_lost;                   /* ramki bez potwierdzenia po ponowieniach, od startu (DP 40) */
+static uint16_t s_ovf;                    /* ramki wyrzucone z pełnej kolejki, od startu (DP 41) */
+static uint16_t s_ack_max;                /* najdłuższe potwierdzenie [ms] (DP 42) */
+static uint16_t s_ack_late;               /* potwierdzenia bez ramki w locie (DP 43) */
+static uint16_t s_ack_seq;                /* potwierdzenia z innym seq (DP 44) */
+
 static uint8_t s_txb[DP_CHUNK + 8];
 static uint8_t s_txn;
-static void dp_flush(uint8_t cmd){ if (s_txn) { send_own(cmd, s_txb, s_txn); s_txn = 0; } }
+static uint8_t s_tag;
+
+static void q_pop(uint8_t i)
+{
+    for (; i + 1 < s_qn; i++) s_q[i] = s_q[i + 1];
+    s_qn--;
+}
+static void q_push(uint8_t cmd)
+{
+    uint8_t i, k;
+    txf_t *f;
+    for (i = s_wait; i < s_qn; i++) if (s_q[i].tag == s_tag) break;   /* ta sama grupa czeka -> nadpisz */
+    if (i == s_qn) {
+        if (s_qn == TXQ_N) { q_pop(s_wait); s_ovf++; i = TXQ_N - 1; }   /* pełna: porzuć najstarszą nie w locie */
+        s_qn++;
+    }
+    f = &s_q[i];
+    f->tag = s_tag; f->cmd = cmd; f->len = s_txn;
+    for (k = 0; k < s_txn; k++) f->d[k] = s_txb[k];
+}
+static void dp_flush(uint8_t cmd)
+{
+    if (!s_txn) return;
+    q_push(cmd);
+    s_tag++;
+    s_txn = 0;
+}
 static void dp_add(uint8_t cmd, uint8_t dpid, uint8_t type, uint32_t val, uint8_t vlen)
 {
     if (s_txn + 4 + vlen > DP_CHUNK) dp_flush(cmd);
     s_txn += put_dp_val(s_txb + s_txn, dpid, type, val, vlen);
 }
 
+static void tx_service(void)
+{
+    if (s_wait) {
+        if ((uint16_t)((uint16_t)g_ms - s_tx_t) < TX_ACK_MS) return;
+        if (s_tries >= TX_RETRIES) { s_wait = 0; q_pop(0); s_lost++; }
+        else {
+            s_tries++;
+            send_frame(s_q[0].cmd, s_wseq, s_q[0].d, s_q[0].len);
+            s_tx_t = (uint16_t)g_ms;
+            return;
+        }
+    }
+    if (!s_qn) return;
+    s_wseq = ++s_seq;
+    send_frame(s_q[0].cmd, s_wseq, s_q[0].d, s_q[0].len);
+    s_wait = 1; s_tries = 0; s_tx_t = (uint16_t)g_ms; s_tx0 = s_tx_t;
+}
+
+/* potwierdzenie modułu (ok = dane 01); inne niż 01 -> ponowienie od razu; obcy seq -> ignoruj (DP 44) */
+static void tx_ack(uint8_t ok, uint16_t seq)
+{
+    uint16_t dt;
+    if (!s_wait) { s_ack_late++; return; }
+    if (seq != s_wseq) { s_ack_seq++; return; }   /* test10: moduł odsyła nasz seq (0 niezgodnych) */
+    if (ok) {
+        dt = (uint16_t)g_ms - s_tx0;
+        if (dt > s_ack_max) s_ack_max = dt;
+        s_wait = 0; q_pop(0);
+    }
+    else s_tx_t = (uint16_t)((uint16_t)g_ms - TX_ACK_MS);
+}
+
 static void report_all(void)
 {
     uint8_t c = s_report_cmd;
     s_report_cmd = CMD_DP_REPORT;
+    s_tag = TAG_STATE;
     dp_add(c, DP_LOCAL_TEMP, 0x02, (uint32_t)(uint16_t)thermostat_get_temp(), 4);
     dp_add(c, DP_TARGET,     0x02, (uint32_t)(uint16_t)thermostat_get_report_target(), 4);
     dp_add(c, DP_POSITION,   0x02, motor_get_percent(), 4);
@@ -117,6 +207,7 @@ static void report_all(void)
 static void report_settings(void)
 {
     const uint8_t c = CMD_DP_REPORT;
+    s_tag = TAG_SET;
     dp_add(c, DP_OFFSET,    0x02, (uint32_t)(int32_t)g_cfg.temp_corr_x10, 4);
     dp_add(c, DP_PBAND,     0x02, g_cfg.pband_x10, 4);
     dp_add(c, DP_WIN_TIME,  0x02, g_cfg.win_min, 4);
@@ -132,16 +223,65 @@ static void report_settings(void)
     dp_add(c, DP_AUTOLOCK,  0x01, g_cfg.autolock, 1);
     dp_add(c, DP_FLIP,      0x01, g_cfg.flip, 1);
     dp_add(c, DP_LCD_ON,    0x01, g_cfg.lcd_always, 1);
+    dp_add(c, DP_AT_MIN_SPEED, 0x02, g_cfg.at_min_pwm, 4);
     dp_flush(c);
 }
 
+/* wynik kalibracji / autodoboru — osobno (2 ramki), żeby nie czekał za ustawieniami */
+static void report_cal(void)
+{
+    const uint8_t c = CMD_DP_REPORT;
+    s_tag = TAG_CAL;
+    {   const cal_report_t *r = motor_cal_report();
+        dp_add(c, DP_CAL_OPEN1, 0x02, (uint32_t)r->open1 * r->tdiv, 4);
+        dp_add(c, DP_CAL_CLOSE, 0x02, (uint32_t)r->close * r->tdiv, 4);
+        dp_add(c, DP_CAL_OPEN2, 0x02, (uint32_t)r->open2 * r->tdiv, 4);
+        dp_add(c, DP_CAL_SPEED, 0x02, r->speed, 4);
+        dp_add(c, DP_CAL_SENS,  0x02, r->sens, 4);
+        dp_add(c, DP_CAL_MINMV, 0x02, r->min_mv, 4);
+        dp_add(c, DP_CAL_RESULT,0x04, r->fault, 1);
+    }
+    dp_add(c, DP_AUTOTUNE,  0x04, autotune_state(), 1);
+    dp_add(c, DP_FALSE_ENDS, 0x02, motor_false_end_cnt(), 4);
+    dp_add(c, DP_AT_TRACE,   0x02, autotune_trace(), 4);
+    dp_flush(c);
+}
+
+/* liczniki kanału do modułu — osobno i rzadko (ostatnia powtórka wyniku, zapytanie modułu):
+ * w raporcie wyniku dokładały trzecią ramkę do paczki, która i tak nie mieściła się w kolejce */
+static void report_diag(void)
+{
+    const uint8_t c = CMD_DP_REPORT;
+    s_tag = TAG_DIAG;
+    dp_add(c, DP_TX_LOST,    0x02, s_lost, 4);
+    dp_add(c, DP_TX_OVF,     0x02, s_ovf, 4);
+    dp_add(c, DP_ACK_MAX,    0x02, s_ack_max, 4);
+    dp_add(c, DP_ACK_LATE,   0x02, s_ack_late, 4);
+    dp_add(c, DP_ACK_SEQ,    0x02, s_ack_seq, 4);
+    dp_flush(c);
+}
+
+/* powtórki wyniku: po CAL_REP1_MS i CAL_REP2_MS od zgłoszenia (g_ms nadrabiany w active-halt,
+ * uart_poll() chodzi po każdym tiku RTC 0,5 s — powtórki nie trzymają MCU w czuwaniu) */
+#define CAL_REP1_MS 30000u
+#define CAL_REP2_MS 120000u
+static uint8_t  cal_req = 1;                 /* wynik po starcie */
+static uint8_t  diag_req;
+static uint8_t  s_cal_rep;                   /* zostało powtórek (2, 1, 0) */
+static uint32_t s_cal_t;
+
 void uart_request_report(void){ report_req = 1; }
 void uart_request_settings(void){ settings_req = 1; }
+void uart_request_cal(uint8_t repeat)
+{
+    cal_req = 1;
+    if (repeat) { s_cal_rep = 2; s_cal_t = g_ms; }
+}
 
 /* 1 = UART bezczynny: nic do odebrania/wysłania, nadawanie skończone, 100 ms ciszy na linii */
 uint8_t uart_idle(void)
 {
-    if (rxt != rxh || flen || report_req || settings_req || !(USART_SR & USART_SR_TC)) return 0;
+    if (rxt != rxh || flen || report_req || settings_req || cal_req || diag_req || s_qn || !(USART_SR & USART_SR_TC)) return 0;
     return (uint16_t)((uint16_t)g_ms - s_rx_t) >= 100;
 }
 void uart_request_pairing(void){ static const uint8_t b = 0x01; s_net_joined = 0; send_own(CMD_NET_CONFIG, &b, 1); }   /* jak OFW c9be */
@@ -175,10 +315,11 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
             case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
             case DP_CALIBRATE: if (val) motor_calibrate(CAL_SRC_DP); break;   /* tylko „ON” (0 = nic) */
+            case DP_AUTOTUNE:  if (val == 1) autotune_start(); set=1; break;     /* tylko na wyraźne polecenie */
             /* ustawienia (poza zakresem = bez zmian; raport zwrotny pokaże stan faktyczny) */
             case DP_OFFSET:    thermostat_set_offset((int16_t)(int32_t)val); set=1; break;
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); set=1; break;
-            case DP_STALL_SENS: if (val>=3 && val<=30) g_cfg.stall_debounce=(uint8_t)val; set=1; break;
+            case DP_STALL_SENS: if (val>=3 && val<=30) { autotune_abort(); g_cfg.stall_debounce=(uint8_t)val; } set=1; break;
             case DP_WIN_TIME:  if (val==0 || (val>=5 && val<=60)) { g_cfg.win_min=(uint8_t)val;
                                    if (!val) thermostat_set_window_enable(0); } set=1; break;
             case DP_AUTOLOCK:  g_cfg.autolock = val ? 1 : 0; set=1; break;
@@ -190,8 +331,10 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_LCD_ON:    g_cfg.lcd_always = val ? 1 : 0; set=1; break;
             case DP_BRIGHT:    if (val>=1 && val<=8) g_cfg.lcd_bright=(uint8_t)val; set=1; break;
             case DP_BAT_TYPE:  if (val<=BAT_LIFEPO4) g_cfg.bat_type=(uint8_t)val; set=1; break;
+            case DP_AT_MIN_SPEED: if (val>=40 && val<=MOTOR_PWM_MAX && !(val%10)) g_cfg.at_min_pwm=(uint8_t)val; set=1; break;
             case DP_FAILSAFE:  if (val>=1 && val<=24) g_cfg.failsafe_h2=(uint8_t)val; set=1; break;
-            case DP_SPEED:     if (val>=MOTOR_PWM_MIN && val<=MOTOR_PWM_MAX && !(val%10) && val!=g_cfg.motor_pwm) {
+            case DP_SPEED:     if (val>=MOTOR_PWM_MIN && val<=MOTOR_PWM_MAX && !(val%10)) autotune_abort();   /* ręczna zmiana wygrywa */
+                               if (val>=MOTOR_PWM_MIN && val<=MOTOR_PWM_MAX && !(val%10) && val!=g_cfg.motor_pwm) {
                                    g_cfg.motor_pwm=(uint8_t)val; cfg_save(); motor_calibrate_later(CAL_SRC_SPEED); }
                                set=1; break;
             default: break;
@@ -201,6 +344,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
     if (set) {
         thermostat_set_target(thermostat_get_target());   /* nowe min/max przytnij nastawę */
         cfg_save(); uart_request_settings();
+        uart_request_cal(0);                  /* zapis ustawienia wymusza też wynik (zapis lcd_brightness = podgląd) */
     }
     s_report_cmd = CMD_DP_RESP;              /* stan po komendzie -> 0x05 (OFW c6ec) */
     uart_request_report();
@@ -224,7 +368,7 @@ static void dispatch(void)
         case CMD_NET_STATUS:                /* 1 = dołączony (OFW bbe9) */
             if (len >= 1) {
                 uint8_t j = (data[0] == 1) ? 1 : 0;
-                if (j && !s_net_joined) uart_request_report();
+                if (j && !s_net_joined) { uart_request_report(); uart_request_settings(); uart_request_cal(0); }   /* po (re)parowaniu też ustawienia */
                 s_net_joined = j;
             }
             send_frame(CMD_NET_STATUS, seq, 0, 0);
@@ -236,9 +380,10 @@ static void dispatch(void)
         case CMD_DP_RESP:                   /* moduł potwierdza nasz raport (data[0] = 1) => jest w sieci */
         case CMD_DP_REPORT:
             if (len >= 1 && data[0] == 1) s_net_joined = 1;
+            tx_ack(len >= 1 && data[0] == 1, seq);
             break;
         case CMD_QUERY_STATE:               /* moduł prosi o stan */
-            uart_request_report(); uart_request_settings();
+            uart_request_report(); uart_request_settings(); uart_request_cal(0); diag_req = 1;
             break;
         default: break;                     /* 0x03 (odp. na parowanie), 0x24 czas, inne: milcz */
     }
@@ -266,6 +411,14 @@ void uart_poll(void)
     }
     /* OFW raportuje tylko po „dołączony” (0x02), ale po restarcie samego MCU moduł już w sieci
      * nie powtarza stanu — więc raport zawsze; poza siecią moduł go odrzuca */
+    if (s_cal_rep && (int32_t)(g_ms - s_cal_t) >= (int32_t)(s_cal_rep == 2 ? CAL_REP1_MS : CAL_REP2_MS)) {
+        s_cal_rep--;
+        cal_req = 1;
+        if (!s_cal_rep) diag_req = 1;          /* liczniki z całej kalibracji / autodoboru */
+    }
     if (report_req) { report_req=0; report_all(); }
-    else if (settings_req) { settings_req=0; report_settings(); }   /* osobną ramką, po stanie */
+    if (settings_req) { settings_req=0; report_settings(); }   /* osobną ramką, po stanie */
+    if (cal_req) { cal_req=0; report_cal(); }
+    if (diag_req) { diag_req=0; report_diag(); }
+    tx_service();
 }

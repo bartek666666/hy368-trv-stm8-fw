@@ -105,6 +105,25 @@ The **SET** icon is lit while the setpoint is being changed on the valve.
 | `calibrate` | write | ON | — | Ad | Starts stroke calibration: open to the end stop, close fully (measures closing time = stroke), open again (measures opening time). Clears a motor fault. |
 | `motor_speed` | read/write | 10–90 %, step 10 | 90 % | n | Motor PWM duty. Lower = quieter, slower, weaker closing force. Too low (≈ 30 % on some valves) may stop before the end and look like an end stop. A change starts a calibration 5 s later (so dragging the HA slider does not start several). |
 | `stall_sensitivity` | read/write | 3–30 samples | 9 | — | End stop = this many consecutive "motor stopped" samples (back-EMF). Higher = stronger final press, lower = earlier stop. |
+| `motor_autotune` | read/write | write `start`; reads `idle` / `running` / `ok` / `failed` | — | AU | Finds the **quietest** working motor settings, only when asked: speed `autotune_min_speed` → 90 %; at each speed sensitivity starts at 8 and follows the failure type — false end stop → 10, 12, 16; end stop not detected → 6, 5 (at most 3 tries per speed, then the next speed). A set passes when two calibrations in a row succeed and their strokes agree within 10 %; the first passing set is kept. If none passes, the previous settings are restored and calibrated again (`failed`). Takes a few minutes up to ~30 min. Changing `motor_speed` / `stall_sensitivity`, entering the menu or another calibration cancels it (previous settings back). |
+
+`autotune_min_speed` (menu **U**, 40–90 %, default 40): auto-tune starts at this speed. The quietest set that calibrates
+is not always tight when closed — if the radiator still gets warm with the valve at 0 %, raise it and run auto-tune again.
+
+**Calibration report** (sent after every calibration — also each auto-tune try — and with the settings):
+
+| Property | Unit | Description |
+|---|---|---|
+| `calibration_open1_time` | ms | Phase 1: opening from wherever the pin was (0 = phase not reached). |
+| `calibration_close_time` | ms | Phase 2: full closing = valve stroke. Also reported when a false end stop cut it short. |
+| `calibration_open2_time` | ms | Phase 3: full opening (usually shorter than closing). |
+| `calibration_speed` | % | `motor_speed` used by this calibration. |
+| `calibration_sensitivity` | — | `stall_sensitivity` used by this calibration. |
+| `calibration_result` | — | `ok`, `false_end_stop` (stopped too early → raise sensitivity), `no_end_stop` (end stop not detected in time → lower sensitivity). |
+| `calibration_min_battery_mv` | mV | Lowest battery voltage under motor load (incl. start-up current) during the calibration. Same PVD thresholds as `battery_mv` (~0.2 V steps; ≈ 3290 = above the top threshold). Compare with `battery_mv`: a big drop = weak or high-resistance batteries, even when the idle voltage looks fine. |
+
+Watch `calibration_close_time` over weeks: a growing stroke or a much shorter one than at first points to scale or a
+stuck pin.
 
 Position is time-based from the calibration (separate opening and closing times). 100 % stops just before the open end
 stop, so the motor does not keep hitting it.
@@ -130,6 +149,35 @@ stop, so the motor does not keep hitting it.
 | `stall` | E1 | Unexpected end stop while moving (pin blocked, valve stuck) | Motor stops; retried automatically every 10 s. |
 | `no_movement` | E1 | Motor driven but no movement detected | As above. |
 | `sensor` | E2 | NTC open/short | Auto regulation can't work; use manual / Better Thermostat with an external sensor. |
+| `ping_pong` | E3 | 3 false end stops in a row during normal moves (end stop detected far from the end it was moving to, so the position jumps 0 ↔ 100 %) | First time: one automatic recalibration. If it happens again before a successful calibration: motor stops, **no** automatic retry — run `calibrate` (Ad) or `motor_autotune` (AU), ideally after raising `stall_sensitivity` / `motor_speed`. |
+
+`autotune_trace` (read, diagnostics): last auto-tune try number and its result (`ok`, `false_end`, `no_end`,
+`mismatch` = two strokes disagree) → speed/sensitivity of the next try, try count at that speed, sensitivity direction
+and pass (1st/2nd calibration of the set). One value per report, so it can't get mixed up between tries.
+
+Stroke plausibility: an automatic calibration (after a speed change, cancelled auto-tune, ping-pong recovery, descaling,
+auto-tune tries) that measures less than half of the previous stroke counts as a false end stop and keeps the old stroke.
+Manual calibration (menu Ad, `calibrate`, factory reset, first start) accepts any stroke ≥ 1 s — use it after moving
+the head to a valve with a shorter stroke.
+
+`false_end_stops` (read): false end stops during normal moves since the firmware started (an end stop more than 25 % of
+the stroke away from the end the motor was moving to; the position still re-syncs, so a single one is tolerated). A
+growing count means marginal end stop detection on that valve — raise sensitivity or run auto-tune before it turns into
+`ping_pong`.
+
+`tx_lost` (read, diagnostics): frames to the Zigbee module dropped without acknowledgement since the firmware started.
+The firmware keeps one frame in flight and waits up to 3 s for the module's acknowledgement (matched by sequence number), retrying up to 4 times; a newer
+report of the same kind replaces one still waiting. The calibration / auto-tune result (DP 29–39) is sent as its own
+short report and repeated 30 s and 120 s after the end of a calibration. While calibrating, the position is reported
+every 10 s (3 s in normal moves).
+
+`tx_overflow` (read, diagnostics): frames dropped from the full send queue (8 frames) before they were sent, since the
+firmware started — the firmware produced reports faster than the module accepted them.
+
+`ack_max` (read, ms), `ack_late`, `ack_seq_mismatch` (read): longest acknowledgement time, acknowledgements that came
+after the frame was given up, and acknowledgements carrying another sequence number (ignored) — all since the firmware
+started. The link counters (DP 40–44) are sent once, with the last repeat of a calibration result (120 s), and when the
+module asks for the state.
 
 Faults never hang the firmware — the error is reported and the main loop keeps running. Without a valid calibration
 the motor fault stays until `calibrate` (menu Ad). A fault is reported immediately when it appears and when it clears,
@@ -140,8 +188,9 @@ so HA history shows each one (a calibration can briefly show a fault while it hi
 - **State** (`valve_opening_degree`, `local_temperature`, `current_heating_setpoint`, `battery`, `fault`, `battery_mv`,
   modes, `window_detection`, `child_lock`, `boost_heating`): on every change, **every 3 s while the motor moves**, and at
   the end of each move.
-- **Settings** (everything else): after boot, when the Zigbee module asks, and after any change (from HA or from the
-  valve menu) — the menu and HA always show the same value.
+- **Settings** (everything else, incl. the calibration report): after boot, after joining the network, when the Zigbee
+  module asks (Z2M asks on device announce and right after pairing/configure), after every calibration and after any
+  change (from HA or from the valve menu) — the menu and HA always show the same value.
 - No time sync — on purpose. The firmware has no clock; schedules belong in HA.
 
 ## Better Thermostat setup
@@ -185,6 +234,19 @@ regulation at `current_heating_setpoint`.
 | `calibrate` | binary | W | ON | — | Ad |
 | `motor_speed` | numeric % | RW | 10–90, step 10 | 90 | n |
 | `stall_sensitivity` | numeric | RW | 3–30 | 9 | |
+| `autotune_min_speed` | numeric % | RW | 40–90, step 10 | 40 | U |
+| `motor_autotune` | enum | RW | start / idle, running, ok, failed | idle | AU |
+| `calibration_open1_time`, `calibration_close_time`, `calibration_open2_time` | numeric ms | R | — | — | |
+| `calibration_speed`, `calibration_sensitivity` | numeric | R | — | — | |
+| `calibration_min_battery_mv` | numeric mV | R | — | — | |
+| `calibration_result` | enum | R | ok, false_end_stop, no_end_stop | — | |
+| `false_end_stops` | numeric | R | 0–255 | — | |
+| `tx_lost` | numeric | R | 0–65535 | — | |
+| `tx_overflow` | numeric | R | 0–65535 | — | |
+| `ack_max` | numeric | R | 0–65535 | ms | |
+| `ack_late` | numeric | R | 0–65535 | — | |
+| `ack_seq_mismatch` | numeric | R | 0–65535 | — | |
+| `autotune_trace` | text | R | e.g. `#5 false_end → 70/10 try 2 up pass 1` | — | |
 | `battery` | numeric % | R | 0–100 | — | |
 | `battery_mv` | numeric mV | R | — | — | |
 | `battery_type` | enum | RW | aa, lifepo4 | aa | b |

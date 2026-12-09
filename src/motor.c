@@ -8,6 +8,8 @@
 #include "battery.h"
 #include "motor.h"
 #include "power.h"
+#include "uart_tuya.h"
+#include "autotune.h"
 
 #define CAL_POS_REF 60000u   /* pozycja nadawana na krańcu otwarcia w kalibracji; zamykanie liczy w dół */
 
@@ -32,6 +34,13 @@ static uint16_t s_acc8 = 0;
 static uint8_t  s_retry = 0;
 static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
+static cal_report_t s_rep;                   /* raport ostatniej kalibracji (DP 29–34, EEPROM diag) */
+static uint8_t  s_rep_cnt = 0;               /* licznik zakończonych kalibracji (autodobór czeka na zmianę) */
+static uint8_t  s_false_cnt = 0;             /* fałszywe krańce w ST_OPEN/ST_CLOSE od startu (DP 38) */
+static uint8_t  s_false_run = 0;             /* ... pod rząd (zeruje dojazd do celu / prawdziwy kraniec) */
+static uint8_t  s_pp_recal = 0;              /* 1 = rekalibracja po ping-pongu już zużyta (do udanej kalibracji) */
+static uint16_t s_ref_max = 0;               /* skok sprzed kalibracji (0 = brak) — odniesienie wiarygodności */
+static uint8_t  s_cal_strict = 0;            /* 1 = kalibracja automatyczna: skok < połowy odniesienia = fałszywy kraniec */
 
 /* ---- warstwa mostka H (fazy z RE) ---- */
 /* spoczynek = stan OFW (bf51): PE0=0 PE1=1 PE2=0 PE3=1 — wszystkie klucze wyłączone.
@@ -89,6 +98,7 @@ void motor_tick(void)
 void motor_fast_tick(void)
 {
     uint8_t on_pat, off_pat;
+    battery_track_poll();          /* minimum napięcia pod obciążeniem (tylko w kalibracji) */
     if (!s_moving) return;
     if (s_dir_open) { on_pat = PAT_OPEN_ON;  off_pat = PAT_OPEN_OFF; }
     else            { on_pat = PAT_CLOSE_ON; off_pat = PAT_CLOSE_OFF; }
@@ -142,7 +152,37 @@ void motor_set_percent(uint8_t pct)
  * = skok zaworu (valve_max_ms); faza 3: znów do OTWARCIA — czas = valve_open_ms (chowanie szybsze).
  * Kończy otwarty (pozycja max), dalej jazda do celu. */
 volatile uint8_t g_cal_src, g_cal_cnt;
-void motor_calibrate(uint8_t src){ g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; s_fault = MF_OK; start_move(ST_CAL_OPEN); }
+void motor_calibrate(uint8_t src)
+{
+    autotune_preempt(src);                  /* inna kalibracja w trakcie autodoboru: przywróć ustawienia */
+    g_cal_src = src; g_cal_cnt++; diag_cal(src); s_retry = 0; s_fault = MF_OK;
+    /* ręczna (Ad, HA, reset, pierwszy start) bez sprawdzania — głowica na innym zaworze musi dać się skalibrować */
+    s_cal_strict = (src != CAL_SRC_MENU_AD && src != CAL_SRC_DP && src != CAL_SRC_RESET && src != CAL_SRC_BOOT);
+    s_ref_max = (g_cfg.valve_max_ms >= MIN_STROKE_MS && g_cfg.valve_max_ms <= 60000u) ? g_cfg.valve_max_ms : 0;
+    s_rep.open1 = s_rep.close = s_rep.open2 = 0;
+    s_rep.speed = g_cfg.motor_pwm; s_rep.sens = g_cfg.stall_debounce;
+    battery_track_start();                  /* minimum napięcia pod obciążeniem przez całą kalibrację */
+    start_move(ST_CAL_OPEN);
+    s_rep.tdiv = s_tdiv_n;                  /* czasy faz w jednostkach s_tdiv_n ms (stała w kalibracji) */
+}
+
+/* koniec kalibracji (OK lub błąd): raport do EEPROM i do HA */
+static void cal_end(motor_fault_t f)
+{
+    s_fault = f;
+    enter_brake();
+    if (f != MF_OK) s_state = ST_ERR;
+    else { s_pp_recal = 0; s_false_run = 0; }
+    s_rep.min_mv = battery_track_stop();
+    s_rep.fault = (uint8_t)f;
+    diag_cal_report_save(&s_rep);
+    s_rep_cnt++;
+    uart_request_cal(1);                    /* z powtórkami po 30 s / 120 s — wynik ginął w module (test7) */
+}
+const cal_report_t *motor_cal_report(void){ return &s_rep; }
+void motor_cal_report_load(void){ diag_cal_report_load(&s_rep); }
+uint8_t motor_cal_done_cnt(void){ return s_rep_cnt; }
+uint8_t motor_false_end_cnt(void){ return s_false_cnt; }
 
 /* kalibracja odroczona: suwak w HA przy przeciąganiu wysyła kilka prędkości pod rząd (20 -> 70 -> 60);
  * każda zmiana przesuwa start o CAL_DEFER_MS, kalibruje dopiero ostatnia wartość */
@@ -187,6 +227,24 @@ static uint16_t move_timeout_ms(void)
     return CAL_TIMEOUT_MS;
 }
 
+/* kraniec w normalnej pracy. Daleko (>25 % skoku) od krańca, do którego jedzie = fałszywy: pozycja
+ * i tak się synchronizuje (pojedynczy wybacza), ale seria PINGPONG_RUN = ping-pong 0↔100 % co ~5 s
+ * (Ł2 podłogówka, Wiatrołap 12.2026) -> jedna rekalibracja, a gdy wraca przed udaną kalibracją: E3 */
+static void end_stop(uint8_t open)
+{
+    uint16_t q = g_cfg.valve_max_ms / 4;
+    uint8_t fake = open ? (s_pos_ms < g_cfg.valve_max_ms - q) : (s_pos_ms > q);
+    s_pos_ms = open ? g_cfg.valve_max_ms : 0;
+    s_retry = 0;
+    if (!fake) { s_false_run = 0; enter_brake(); return; }
+    if (s_false_cnt < 255) s_false_cnt++;
+    uart_request_cal(0);
+    if (++s_false_run < PINGPONG_RUN) { enter_brake(); return; }
+    s_false_run = 0;
+    if (!s_pp_recal) { s_pp_recal = 1; motor_calibrate(CAL_SRC_PINGPONG); return; }
+    s_fault = MF_PINGPONG; enter_brake(); s_state = ST_ERR;
+}
+
 /* ---- nadzór z pętli głównej ---- */
 void motor_service(void)
 {
@@ -203,31 +261,35 @@ void motor_service(void)
         break;
 
     case ST_CAL_OPEN:    /* faza 1: do oporu = pełne otwarcie (pozycja nieistotna) */
-        if (stalled) { s_pos_ms = CAL_POS_REF; start_move(ST_CAL_CLOSE); }
-        else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+        if (stalled) { s_rep.open1 = s_run_ms; s_pos_ms = CAL_POS_REF; start_move(ST_CAL_CLOSE); }
+        else if (s_run_ms > CAL_TIMEOUT_MS) cal_end(MF_NO_MOVE);
         break;
     case ST_CAL_CLOSE:   /* faza 2: do oporu = pełne zamknięcie; czas jazdy = skok (sanity-check) */
         if (stalled) {
             uint16_t stroke = (uint16_t)(CAL_POS_REF - s_pos_ms);
             s_pos_ms = 0;                              /* zamknięty = pozycja referencyjna 0 */
+            s_rep.close = stroke;                      /* też krótki (fałszywy kraniec) — do diagnostyki */
+            /* automatyczna: < połowy poprzedniego skoku = fałszywy kraniec w połowie drogi (Ł2 podłogówka:
+             * 2 / 10,5 / 11 s przy realnych ~20 s, przyjmowane jako OK -> zła pozycja). Próg 50 % zostawia
+             * zapas na zmianę skali jednostek z prędkością (tdiv) */
+            if (s_cal_strict && s_ref_max && stroke < s_ref_max / 2) { cal_end(MF_STALL_UNEXPECTED); break; }
             if (stroke >= MIN_STROKE_MS) {             /* realny skok -> faza 3: czas otwarcia */
                 g_cfg.valve_max_ms = stroke;
                 start_move(ST_CAL_OPEN2);
-            } else {                                   /* stall za wcześnie = fałszywy (opór/osad) */
-                s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR;
-            }
-        } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+            } else cal_end(MF_STALL_UNEXPECTED);       /* stall za wcześnie = fałszywy (opór/osad) */
+        } else if (s_run_ms > CAL_TIMEOUT_MS) cal_end(MF_NO_MOVE);
         break;
     case ST_CAL_OPEN2:   /* faza 3: z zamknięcia do oporu = pełne otwarcie; czas jazdy = valve_open_ms */
         if (stalled) {
+            s_rep.open2 = s_run_ms;
             if (s_run_ms >= MIN_STROKE_MS) {
                 g_cfg.valve_open_ms = s_run_ms;
                 s_pos_ms = g_cfg.valve_max_ms;
                 cfg_save();
                 target_update();                       /* nowy skok -> przelicz cel */
-                enter_brake();
-            } else { s_fault = MF_STALL_UNEXPECTED; enter_brake(); s_state = ST_ERR; }
-        } else if (s_run_ms > CAL_TIMEOUT_MS) { s_fault = MF_NO_MOVE; enter_brake(); s_state = ST_ERR; }
+                cal_end(MF_OK);
+            } else cal_end(MF_STALL_UNEXPECTED);
+        } else if (s_run_ms > CAL_TIMEOUT_MS) cal_end(MF_NO_MOVE);
         break;
     case ST_HOME:        /* dojazd do otwarcia -> pozycja referencyjna max */
         if (stalled) { s_pos_ms = g_cfg.valve_max_ms; enter_brake(); }
@@ -239,13 +301,13 @@ void motor_service(void)
      * przychodzi „przed czasem” — dawniej retry -> E1 po BOOST (HW 2026-11-29).
      * Cel 0% / 100% = jazda do krańca (szczelne zamknięcie, resynchronizacja przy każdym pełnym ruchu). */
     case ST_OPEN:
-        if (stalled) { s_pos_ms = g_cfg.valve_max_ms; s_retry = 0; enter_brake(); }
-        else if (s_pos_ms >= s_target_ms && s_target_ms < g_cfg.valve_max_ms) { s_retry = 0; enter_brake(); }
+        if (stalled) end_stop(1);
+        else if (s_pos_ms >= s_target_ms && s_target_ms < g_cfg.valve_max_ms) { s_retry = 0; s_false_run = 0; enter_brake(); }
         else if (s_run_ms > move_timeout_ms()) { s_pos_ms = s_target_ms; enter_brake(); }   /* bez krańca: przyjmij cel */
         break;
     case ST_CLOSE:
-        if (stalled) { s_pos_ms = 0; s_retry = 0; enter_brake(); }
-        else if (s_pos_ms <= s_target_ms && s_target_ms) { s_retry = 0; enter_brake(); }
+        if (stalled) end_stop(0);
+        else if (s_pos_ms <= s_target_ms && s_target_ms) { s_retry = 0; s_false_run = 0; enter_brake(); }
         else if (s_run_ms > move_timeout_ms()) { s_pos_ms = s_target_ms; enter_brake(); }
         break;
 

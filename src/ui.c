@@ -5,8 +5,8 @@
  * Długie (3 s): − = blokada/odblokowanie, + = BOOST, domek = menu ustawień
  * (+ i domek zablokowane przy blokadzie). Dowolny krótki klawisz przerywa BOOST.
  * Menu (SET, mała cyfra = nr pozycji): domek = następna, +/− = zmiana,
- * 10 s bez dotyku = zapis i wyjście. Błędy: E1 = silnik/skok, E2 = czujnik.
- * Kalibracja: „Ad” + krok 1 (otwieranie) / 2 (zamykanie).
+ * 10 s bez dotyku = zapis i wyjście. Błędy: E1 = silnik/skok, E2 = czujnik, E3 = ping-pong (fałszywe krańce).
+ * Kalibracja: „Ad” + krok 1 (otwieranie) / 2 (zamykanie). Autodobór silnika: „AU” + krok.
  */
 #include "config.h"
 #include "cfg.h"
@@ -18,13 +18,14 @@
 #include "battery.h"
 #include "uart_tuya.h"
 #include "ui.h"
+#include "autotune.h"
 
 #define UI_IDLE_T     40     /* × 250 ms = 10 s: wygaszenie / wyjście z menu */
 #define AUTOLOCK_T  2400     /* × 250 ms = 10 min bez obsługi */
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_FSAFE, M_SPEED, M_PBAND, M_RESET, M_CAL, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_FSAFE, M_SPEED, M_PBAND, M_RESET, M_CAL, M_ATMIN, M_AUTO, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -47,7 +48,8 @@ static void status_icons(void)
 /* zamiast liczby kod błędu; zwraca 1 gdy wyświetlono */
 static uint8_t show_error(void)
 {
-    uint8_t code = ntc_fault() ? 2 : (motor_get_fault() != MF_OK ? 1 : 0);
+    motor_fault_t mf = motor_get_fault();
+    uint8_t code = ntc_fault() ? 2 : (mf == MF_PINGPONG ? 3 : (mf != MF_OK ? 1 : 0));
     if (!code) return 0;
     lcd_glyph(0, G_E); lcd_digit(1, code);
     return 1;
@@ -89,6 +91,8 @@ static void menu_render(void)
                   lcd_icon(IC_DEGC); break;
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
+    case M_ATMIN: lcd_glyph(2, G_U); lcd_num2(g_cfg.at_min_pwm, 0); break;          /* min. prędkość autodoboru [%] */
+    case M_AUTO:  lcd_glyph(0, G_A); lcd_glyph(1, G_U); if (s_act) lcd_digit(2, 1); break;   /* autodobór */
     case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
                   if (s_act) lcd_digit(2, 1); break;
     }
@@ -138,6 +142,7 @@ static void menu_exit(void)
     if (g_cfg.motor_pwm != s_pwm0) { s_pwm0 = g_cfg.motor_pwm; motor_calibrate(CAL_SRC_SPEED); }   /* skok w czasie zależy od prędkości */
     uart_request_report();
     uart_request_settings();
+    uart_request_cal(0);
     s_state = S_SETPT;
 }
 
@@ -163,9 +168,11 @@ static void menu_adj(int8_t d)
     case M_BATT:  g_cfg.bat_type ^= 1; break;
     case M_FSAFE: v = (int8_t)(g_cfg.failsafe_h2 + d); if (v >= 1 && v <= 24) g_cfg.failsafe_h2 = (uint8_t)v; break;
     case M_SPEED: v = (int8_t)(g_cfg.motor_pwm + d * 10); if (v >= MOTOR_PWM_MIN && v <= MOTOR_PWM_MAX) g_cfg.motor_pwm = (uint8_t)v; break;
+    case M_ATMIN: v = (int8_t)(g_cfg.at_min_pwm + d * 10); if (v >= 40 && v <= MOTOR_PWM_MAX) g_cfg.at_min_pwm = (uint8_t)v; break;
     case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
+    case M_AUTO:
     case M_PAIR:  s_act ^= 1; break;
     default: break;                                              /* M_VALVE: tylko podgląd */
     }
@@ -184,6 +191,7 @@ static void menu_event(uint8_t ev)
             motor_calibrate(CAL_SRC_RESET); menu_exit(); return;
         }
         if (s_item == M_CAL  && s_act) { motor_calibrate(CAL_SRC_MENU_AD); menu_exit(); return; }
+        if (s_item == M_AUTO && s_act) { menu_exit(); autotune_start(); return; }
         if (s_item == M_PAIR && s_act) { uart_request_pairing(); menu_exit(); return; }
         if (++s_item >= M_N) { menu_exit(); return; }
         s_act = 0; s_rst = 88;
@@ -216,6 +224,7 @@ void ui_event(uint8_t ev)
         break;
     case EV_LONG_MODE:
         if (g_cfg.key_lock) { lock_feedback(); break; }
+        autotune_abort();                                        /* menu (prędkość/czułość ręcznie) przerywa dobór */
         s_state = S_MENU; s_item = 0; s_act = 0; s_rst = 88; s_pwm0 = g_cfg.motor_pwm; s_set_adj = 0;
         break;
     case EV_SHORT_MODE:
@@ -256,7 +265,7 @@ void ui_task(void)
     if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2/3; HOME: „--” + domek */
         s_cal = 1; lcd_on(); lcd_clear();
         if (ph == 4) { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); lcd_icon(IC_HOME); }
-        else { lcd_glyph(0, G_A); lcd_glyph(1, G_d); lcd_digit(2, ph); }
+        else { lcd_glyph(0, G_A); lcd_glyph(1, autotune_state() == AT_RUNNING ? G_U : G_d); lcd_digit(2, ph); }
         lcd_icon(IC_VALVE);
         lcd_show();
         return;

@@ -26,10 +26,20 @@ typedef struct {
     uint8_t  lcd_bright;    /* J: jasność ekranu 1..8 (TM16xx 0x88|n-1) */
     uint8_t  bat_type;      /* b: 0 = 2× AA alkaliczne, 1 = LiFePO4 (krzywa % i progi) */
     uint8_t  failsafe_h2;   /* F: cisza HA -> MANUAL->AUTO, półgodziny 1..24 (0,5..12 h) */
+    uint8_t  at_min_pwm;    /* U: minimalna prędkość autodoboru 40..90 % co 10 (niżej = cicho, ale słabszy docisk) */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 
 extern cfg_t g_cfg;
+
+/* raport ostatniej kalibracji — EEPROM diag 0x1044.., DP 29–34 */
+typedef struct {
+    uint16_t open1, close, open2; /* czasy faz [jedn. = tdiv ms]: otwieranie / zamykanie (= skok) / otwieranie; 0 = nieosiągnięta */
+    uint8_t  tdiv;                /* ms na jednostkę (zależy od prędkości) */
+    uint8_t  speed, sens;         /* prędkość [%] i czułość krańca w tej kalibracji */
+    uint16_t min_mv;              /* minimum napięcia baterii pod obciążeniem [mV] */
+    uint8_t  fault;               /* wynik: motor_fault_t (0 = OK) */
+} cal_report_t;
 
 void cfg_load(void);        /* wczytaj z EEPROM lub ustaw domyślne */
 void cfg_save(void);        /* zapisz do EEPROM (odblokowanie DUKR) */
@@ -37,5 +47,7 @@ void cfg_defaults(void);    /* ustawienia fabryczne (bez zapisu) */
 
 void diag_boot(void);          /* licznik startów + przyczyna resetu w EEPROM */
 void diag_cal(uint8_t src);     /* licznik + źródło kalibracji w EEPROM */
+void diag_cal_report_save(const cal_report_t *r);   /* raport kalibracji -> EEPROM (tylko zmienione bajty) */
+void diag_cal_report_load(cal_report_t *r);         /* EEPROM -> raport (pusty, gdy brak) */
 
 #endif

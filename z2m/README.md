@@ -33,7 +33,7 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 2  | local_temperature (×10, offset applied) | value | report | |
 | 3  | current_heating_setpoint (×10) | value | set/report | |
 | 4  | battery (%) | value | report | |
-| 5  | fault (none/stall/no_movement/sensor) | enum | report | |
+| 5  | fault (0 none / 1 stall / 2 no_movement / 3 sensor / 4 ping_pong) | enum | report | |
 | 6  | calibrate (trigger) | bool | set | Ad |
 | 7  | stall_sensitivity (3–30 samples) | value | set/report | |
 | 8  | battery_mv | value | report | |
@@ -54,9 +54,28 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 26 | lcd_brightness (1–8) | value | set/report | J |
 | 27 | battery_type (aa / lifepo4) | enum | set/report | b |
 | 28 | failsafe_time (0.5–12 h, ×2) | value | set/report | F |
+| 29 | calibration_open1_time (ms) | value | report | |
+| 30 | calibration_close_time (ms, = stroke) | value | report | |
+| 31 | calibration_open2_time (ms) | value | report | |
+| 32 | calibration_speed (%) | value | report | |
+| 33 | calibration_sensitivity | value | report | |
+| 34 | calibration_min_battery_mv | value | report | |
+| 36 | calibration_result (0 ok / 1 false end stop / 2 no end stop) | enum | report | |
+| 37 | autotune_min_speed (40–90 %) | value | set/report | U |
+| 35 | motor_autotune (set 1 = start; 0 idle / 1 running / 2 ok / 3 failed) | enum | set/report | AU |
+| 38 | false_end_stops (false end stops in normal moves since boot) | value | report | |
+| 39 | autotune_trace (packed: try # / next speed / next sensitivity / try·dir·pass·result) | value | report | |
+| 40 | tx_lost (frames dropped without module acknowledgement since boot) | value | report | |
+| 41 | tx_overflow (frames dropped from the full send queue before sending, since boot) | value | report | |
+| 42 | ack_max (longest module acknowledgement time [ms] since boot) | value | report | |
+| 43 | ack_late (acknowledgements after the frame was given up, since boot) | value | report | |
+| 44 | ack_seq_mismatch (acknowledgements with another sequence number, since boot) | value | report | |
 
-Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves and at the end of a move;
-**settings** (DP 7, 9, 11, 13, 18–28) after boot, on module query (0x08) and after a change (from HA or the menu).
+Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves (10 s while calibrating) and
+at the end of a move; **settings** (DP 7, 9, 11, 13, 18–28, 37) after boot, after joining the network, on module query
+(0x08 — Z2M sends it on device announce and on configure, i.e. right after pairing) and after a change (from HA or the
+menu); **calibration result** (DP 29–36, 38–40) on the same occasions plus at the end of every calibration, repeated
+after 30 s and 120 s. Frames go one at a time and wait for the module's acknowledgement (3 s, 4 retries, matched by sequence number; `tx_lost`).
 
 ## Notes
 - **Modes:** the HA climate entity has `heat`/`off` (HA has no `manual`). DP10 = 0 AUTO, 1 MANUAL, 2 OFF; writing `heat`

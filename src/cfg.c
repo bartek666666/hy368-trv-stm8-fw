@@ -3,8 +3,9 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x553u   /* zmieniany przy zmianie układu cfg_t */
-#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type/failsafe_h2 — migrowany w cfg_load() */
+#define CFG_MAGIC 0x554u   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC_553 0x553u   /* układ bez at_min_pwm — migrowany w cfg_load() */
+#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type/failsafe_h2/at_min_pwm — migrowany w cfg_load() */
 cfg_t g_cfg;
 
 static uint8_t sum8(const uint8_t *p, uint8_t n)
@@ -38,6 +39,7 @@ void cfg_defaults(void)
     g_cfg.lcd_bright = 8;
     g_cfg.bat_type = BAT_AA;
     g_cfg.failsafe_h2 = 8;                 /* 4 h */
+    g_cfg.at_min_pwm = 40;
     g_cfg.crc = cfg_crc(&g_cfg);
 }
 
@@ -60,6 +62,7 @@ static void cfg_sanitize(void)
     if (g_cfg.lcd_bright < 1 || g_cfg.lcd_bright > 8) g_cfg.lcd_bright = 8;
     if (g_cfg.bat_type > BAT_LIFEPO4) g_cfg.bat_type = BAT_AA;
     if (g_cfg.failsafe_h2 < 1 || g_cfg.failsafe_h2 > 24) g_cfg.failsafe_h2 = 8;
+    if (g_cfg.at_min_pwm < 40 || g_cfg.at_min_pwm > MOTOR_PWM_MAX || g_cfg.at_min_pwm % 10) g_cfg.at_min_pwm = 40;
     if (g_cfg.motor_pwm < MOTOR_PWM_MIN || g_cfg.motor_pwm > MOTOR_PWM_MAX || g_cfg.motor_pwm % 10) g_cfg.motor_pwm = 90;
 }
 
@@ -67,13 +70,19 @@ void cfg_load(void)
 {
     const cfg_t *e = (const cfg_t *)EEPROM_BASE;
     const uint8_t *b = (const uint8_t *)EEPROM_BASE;
-    const uint8_t old_n = sizeof(cfg_t) - 3;          /* stary układ: bez lcd_bright/bat_type/failsafe_h2 */
+    const uint8_t old_n = sizeof(cfg_t) - 4;          /* układ 0x552: bez lcd_bright/bat_type/failsafe_h2/at_min_pwm */
+    const uint8_t n553 = sizeof(cfg_t) - 1;           /* układ 0x553: bez at_min_pwm */
     g_cfg = *e;
-    if (g_cfg.magic == CFG_MAGIC_OLD && b[old_n - 1] == sum8(b, old_n - 1)) {
+    if (g_cfg.magic == CFG_MAGIC_553 && b[n553 - 1] == sum8(b, n553 - 1)) {
         g_cfg.magic = CFG_MAGIC;                      /* migracja: ustawienia i kalibracja zostają */
+        g_cfg.at_min_pwm = 40;
+        g_cfg.crc = cfg_crc(&g_cfg);
+    } else if (g_cfg.magic == CFG_MAGIC_OLD && b[old_n - 1] == sum8(b, old_n - 1)) {
+        g_cfg.magic = CFG_MAGIC;
         g_cfg.lcd_bright = 8;
         g_cfg.bat_type = BAT_AA;
         g_cfg.failsafe_h2 = 8;
+        g_cfg.at_min_pwm = 40;
         g_cfg.crc = cfg_crc(&g_cfg);
     } else if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg))
         cfg_defaults();
@@ -104,6 +113,7 @@ void cfg_save(void)
 
 /* ---- diagnostyka w EEPROM za cfg_t (odczyt przez SWIM: 0x1040..0x1043) ----
  * [0] liczba startów  [1] RST_SR ostatniego startu  [2] liczba kalibracji  [3] źródło ostatniej (CAL_SRC_*)
+ * [4] znacznik raportu  [5..] cal_report_t (raport ostatniej kalibracji)
  * Zapis tylko przy starcie i kalibracji — znikome zużycie EEPROM. */
 #define DIAG_BASE (EEPROM_BASE + 0x40u)
 static void diag_put(uint8_t off, uint8_t v)
@@ -127,4 +137,22 @@ void diag_cal(uint8_t src)
 {
     diag_put(2, (uint8_t)(((volatile uint8_t *)DIAG_BASE)[2] + 1));
     diag_put(3, src);
+}
+
+#define DIAG_REP_OFF 4
+#define DIAG_REP_MAGIC 0xA5
+void diag_cal_report_save(const cal_report_t *r)
+{
+    const uint8_t *p = (const uint8_t *)r;
+    uint8_t i;
+    for (i = 0; i < sizeof(cal_report_t); i++) diag_put((uint8_t)(DIAG_REP_OFF + 1 + i), p[i]);
+    diag_put(DIAG_REP_OFF, DIAG_REP_MAGIC);
+}
+void diag_cal_report_load(cal_report_t *r)
+{
+    const volatile uint8_t *e = (const volatile uint8_t *)DIAG_BASE;
+    uint8_t *p = (uint8_t *)r, i;
+    for (i = 0; i < sizeof(cal_report_t); i++)
+        p[i] = (e[DIAG_REP_OFF] == DIAG_REP_MAGIC) ? e[DIAG_REP_OFF + 1 + i] : 0;
+    if (!r->tdiv) r->tdiv = 1;
 }

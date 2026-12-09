@@ -90,6 +90,7 @@
 #define MOTOR_PWM_MAX        90
 /* pozycja/czas ruchu liczone w jednostkach = motor_tdiv() ms (1 ms przy >=60 %, 2 ms 30..50 %, 4 ms 10..20 %),
  * żeby wolny skok zmieścił się w uint16 i limitach poniżej */
+#define PINGPONG_RUN          3    /* fałszywe krańce pod rząd w normalnej pracy = ping-pong */
 #define MIN_STROKE_MS      1000    /* min. sensowny skok [jedn.]; krótszy = fałszywy stall */
 #define CAL_TIMEOUT_MS    55000u   /* limit fazy kalibracji [jedn.]: pełny skok bez zaworu ~19 s (HW 2026-11-28),
                                       płytka V4.0 (Korytarz_2) >30 s; < CAL_POS_REF (60000) w motor.c */

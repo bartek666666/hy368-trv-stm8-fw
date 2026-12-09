@@ -15,6 +15,7 @@
 #include "touch.h"
 #include "cfg.h"
 #include "ui.h"
+#include "autotune.h"
 
 volatile uint32_t g_ms = 0;        /* licznik milisekund */
 
@@ -102,6 +103,7 @@ void main(void)
     clock_init();
     gpio_init();
     cfg_load();                    /* kalibracja, progi stall z EEPROM */
+    motor_cal_report_load();       /* raport ostatniej kalibracji (DP 29–34) */
     adc_init();
     ntc_sample();                  /* pierwsza temperatura od razu (dalej co 10 s) */
     uart_init();
@@ -135,12 +137,15 @@ void main(void)
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
-        {   /* w trakcie ruchu raport pozycji co 3 s (HA widzi faktyczną pozycję), koniec ruchu -> raport końcowy */
+        autotune_service();                    /* autodobór prędkości/czułości (gdy uruchomiony) */
+        {   /* w trakcie ruchu raport pozycji co 3 s (HA widzi faktyczną pozycję), koniec ruchu -> raport końcowy;
+             * w kalibracji co 10 s — moduł przepuszcza ~1 wiadomość / 5 s, a wynik ma dojść (test7) */
             static uint8_t was_busy;
             static uint32_t t_mv;
             uint8_t busy = motor_is_busy();
+            uint8_t ph = motor_cal_phase();
             if (busy && !was_busy) t_mv = g_ms;
-            if (busy && due(&t_mv, 3000)) uart_request_report();
+            if (busy && due(&t_mv, (ph >= 1 && ph <= 3) ? 10000 : 3000)) uart_request_report();
             if (was_busy && !busy) uart_request_report();
             was_busy = busy;
         }

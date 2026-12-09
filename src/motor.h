@@ -2,8 +2,10 @@
 #ifndef MOTOR_H
 #define MOTOR_H
 #include <stdint.h>
+#include "cfg.h"
 
-typedef enum { MF_OK=0, MF_STALL_UNEXPECTED=1, MF_NO_MOVE=2 } motor_fault_t;
+/* wartości = DP_FAULT (3 = czujnik NTC, zajęte w uart_tuya.c) */
+typedef enum { MF_OK=0, MF_STALL_UNEXPECTED=1, MF_NO_MOVE=2, MF_PINGPONG=4 } motor_fault_t;
 
 void    motor_init(void);
 void    motor_autostart(void);     /* po resecie: homing lub auto-kalibracja (bez user) */
@@ -18,6 +20,10 @@ uint8_t motor_cal_phase(void);   /* 0 = brak, 1/2/3 = kalibracja otwieranie/zamy
 motor_fault_t motor_get_fault(void);
 void    motor_clear_fault(void);
 void    motor_calibrate_later(uint8_t src);   /* kalibracja za 5 s (kolejne wywołania przesuwają start) */
+const cal_report_t *motor_cal_report(void);   /* raport ostatniej kalibracji (czasy faz, prędkość, czułość, min. mV) */
+uint8_t motor_cal_done_cnt(void);              /* rośnie po każdej zakończonej kalibracji (OK lub błąd) */
+void    motor_cal_report_load(void);           /* po starcie: raport z EEPROM */
+uint8_t motor_false_end_cnt(void);             /* fałszywe krańce w normalnej pracy od startu FW (DP 38) */
 
 /* źródło kalibracji — g_cal_src (ostatnie) i g_cal_cnt (liczba) w RAM, odczyt przez SWIM */
 #define CAL_SRC_BOOT    1   /* autostart bez kalibracji w EEPROM */
@@ -26,6 +32,8 @@ void    motor_calibrate_later(uint8_t src);   /* kalibracja za 5 s (kolejne wywo
 #define CAL_SRC_DP      4   /* DP_CALIBRATE z Zigbee/HA */
 #define CAL_SRC_DESCALE 5   /* odkamienianie */
 #define CAL_SRC_SPEED   6   /* zmiana prędkości w menu „n” */
+#define CAL_SRC_AUTOTUNE 7  /* autodobór prędkości/czułości (menu „AU” / DP35) */
+#define CAL_SRC_PINGPONG 8  /* wykryty ping-pong (seria fałszywych krańców) — jedna próba do udanej kalibracji */
 extern volatile uint8_t g_cal_src, g_cal_cnt;
 
 #endif
