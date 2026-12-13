@@ -24,6 +24,8 @@ const systemMode = {
     to: (v) => (v === 'off' ? tuya.enum(2) : tuya.enum(3)),
 };
 const controlMode = tuya.valueConverterBasic.lookup({auto: tuya.enum(0), manual: tuya.enum(1), off: tuya.enum(2)});
+// czułość krańca: FW liczy półpróbki po 0,05 ms (v1.0.4), HA pokazuje jak dawniej próbki 0,1 ms co 0,5
+const halfSamples = {from: (v) => v / 2, to: (v) => Math.round(v * 2)};
 
 const definition = {
     fingerprint: tuya.fingerprint('TS0601', ['_TZE200_trvstm8d']),
@@ -57,6 +59,8 @@ const definition = {
             .withDescription('Auto mode proportional band: this many °C below setpoint = valve 100% (menu P)'),
         e.binary('calibrate', ea.STATE_SET, 'ON', 'OFF')
             .withDescription('Start valve stroke calibration'),
+        e.binary('unjam', ea.STATE_SET, 'ON', 'OFF')
+            .withDescription('Unjam: drive closed at full power for 3 s (no end-stop detection), then home to open (menu od)'),
         e.enum('fault', ea.STATE, ['none', 'stall', 'no_movement', 'sensor', 'ping_pong'])
             .withDescription('Fault: stall/no_movement = E1 (motor), sensor = E2 (NTC), ' +
                 'ping_pong = E3 (repeated false end stops, waits for calibration or autotune)'),
@@ -100,11 +104,16 @@ const definition = {
             .withUnit('%').withValueMin(10).withValueMax(90).withValueStep(10)
             .withDescription('Motor speed (PWM duty); lower = quieter, weaker closing force; change starts calibration (menu n)'),
         e.numeric('stall_sensitivity', ea.STATE_SET)
-            .withValueMin(3).withValueMax(30).withValueStep(1)
-            .withDescription('End stop = this many consecutive motor-stopped samples (default 9); higher = stronger closing force'),
+            .withValueMin(3).withValueMax(10).withValueStep(0.5)
+            .withDescription('End stop = motor stopped for this many 0.1 ms within the 1 ms sampling window of a PWM pause ' +
+                '(default 9, step 0.5); higher = fewer false end stops, but at 10 (whole window) the end stop is rarely detected'),
+        e.numeric('stall_periods', ea.STATE_SET)
+            .withValueMin(1).withValueMax(5).withValueStep(1)
+            .withDescription('End stop only after the motor stopped in this many PWM periods (10 ms each) in a row (default 1); ' +
+                'raise it on a valve that sticks on the way — a sticky spot is brief, the real end stop lasts'),
         e.enum('motor_autotune', ea.STATE_SET, ['start', 'idle', 'running', 'ok', 'failed'])
-            .withDescription('Motor speed/sensitivity auto-tune, only on request (quietest working set: speed autotune_min_speed-90%, sensitivity from 8 up/down by failure type, ' +
-                'two calibrations within 10%); write start; failed = previous settings restored (menu AU)'),
+            .withDescription('Motor speed/sensitivity auto-tune, only on request (quietest working set: speed autotune_min_speed-90%, sensitivity from 7.5 in 0.5 steps ' +
+                'up/down by failure type, then end stop persistence 2-3; two calibrations within 10%); write start; failed = previous settings restored (menu AU)'),
         e.numeric('autotune_min_speed', ea.STATE_SET)
             .withUnit('%').withValueMin(40).withValueMax(90).withValueStep(10)
             .withDescription('Auto-tune starts at this motor speed; raise it if the quietest result does not close the valve tightly (menu U)'),
@@ -118,6 +127,8 @@ const definition = {
             .withDescription('Motor speed used in the last calibration'),
         e.numeric('calibration_sensitivity', ea.STATE)
             .withDescription('End stop sensitivity used in the last calibration'),
+        e.numeric('calibration_periods', ea.STATE)
+            .withDescription('End stop persistence (PWM periods) used in the last calibration'),
         e.numeric('calibration_min_battery_mv', ea.STATE).withUnit('mV')
             .withDescription('Lowest battery voltage under motor load during the last calibration (PVD thresholds, ~0.2 V steps)'),
         e.enum('calibration_result', ea.STATE, ['ok', 'false_end_stop', 'no_end_stop'])
@@ -157,7 +168,11 @@ const definition = {
             [5, 'fault', tuya.valueConverterBasic.lookup({                 // DP_FAULT
                 none: 0, stall: 1, no_movement: 2, sensor: 3, ping_pong: 4})],
             [6, 'calibrate', tuya.valueConverter.onOff],                  // DP_CALIBRATE
-            [7, 'stall_sensitivity', tuya.valueConverter.raw],            // DP_STALL_SENS
+            [49, 'unjam', tuya.valueConverter.onOff],                     // DP_UNJAM
+            // czułość: v1.0.4 na DP 47/48 (półpróbki 0,05 ms), starszy FW na DP 7/33 (próbki 0,1 ms). Zapis idzie
+            // pierwszym wpisem (DP 47) — starszy FW go ignoruje, więc z HA nie da się mu wtedy ustawić czułości
+            [47, 'stall_sensitivity', halfSamples],                      // DP_STALL_SENS2
+            [7, 'stall_sensitivity', tuya.valueConverter.raw],            // DP_STALL_SENS (starszy FW)
             [8, 'battery_mv', tuya.valueConverter.raw],                   // DP_BATT_MV
             [9, 'local_temperature_calibration', tuya.valueConverter.divideBy10], // DP_OFFSET ×10
             // DP_MODE: fz bierze PIERWSZY wpis z danym DP -> wpis bez klucza raportuje oba pola;
@@ -191,7 +206,8 @@ const definition = {
             [30, 'calibration_close_time', tuya.valueConverter.raw],
             [31, 'calibration_open2_time', tuya.valueConverter.raw],
             [32, 'calibration_speed', tuya.valueConverter.raw],
-            [33, 'calibration_sensitivity', tuya.valueConverter.raw],
+            [48, 'calibration_sensitivity', halfSamples],                // DP_CAL_SENS2
+            [33, 'calibration_sensitivity', tuya.valueConverter.raw],   // starszy FW
             [34, 'calibration_min_battery_mv', tuya.valueConverter.raw],
             [36, 'calibration_result', tuya.valueConverterBasic.lookup({   // DP_CAL_RESULT (enum)
                 ok: tuya.enum(0), false_end_stop: tuya.enum(1), no_end_stop: tuya.enum(2)})],
@@ -202,13 +218,17 @@ const definition = {
             [42, 'ack_max', tuya.valueConverter.raw],                    // DP_ACK_MAX ms
             [43, 'ack_late', tuya.valueConverter.raw],                   // DP_ACK_LATE
             [44, 'ack_seq_mismatch', tuya.valueConverter.raw],           // DP_ACK_SEQ
-            // DP_AT_TRACE: [31..24] próba, [23..16] prędkość, [15..8] czułość, [7..0] try<<6|dir<<4|pass<<2|wynik
+            [45, 'stall_periods', tuya.valueConverter.raw],              // DP_STALL_PER
+            [46, 'calibration_periods', tuya.valueConverter.raw],        // DP_CAL_PER
+            // DP_AT_TRACE: [31..30] trwałość, [29..24] próba, [23..16] prędkość, [15..8] czułość (półpróbki),
+            // [7..0] try<<6|dir<<4|pass<<2|wynik
             [39, 'autotune_trace', {from: (v) => {
                 const b = v & 0xFF;
                 const res = ['ok', 'false_end', 'no_end', 'mismatch'][b & 3];
                 const dir = ['start', 'up', 'down', '?'][(b >> 4) & 3];
-                return `#${(v >>> 24) & 0xFF} ${res} → ${(v >> 16) & 0xFF}/${(v >> 8) & 0xFF} ` +
-                    `try ${b >> 6} ${dir} pass ${(b >> 2) & 3}`;
+                const per = (v >>> 30) & 3;
+                return `#${(v >>> 24) & 0x3F} ${res} → ${(v >> 16) & 0xFF}/${((v >> 8) & 0xFF) / 2}` +
+                    `${per > 1 ? ' ×' + per : ''} try ${b >> 6} ${dir} pass ${(b >> 2) & 3}`;
             }}],
             // DP_AUTOTUNE: zapis 'start' = 1, raport enum 0..3
             [35, 'motor_autotune', {

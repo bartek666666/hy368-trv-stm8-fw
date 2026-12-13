@@ -45,24 +45,31 @@ static void gpio_init(void)
     /* Przyciski (PF0/PD4/PD5) konfiguruje touch_init() */
 }
 
-/* --------- TIM4: przerwanie co 1 ms --------- */
+/* --------- TIM4: tick 0,1 ms, w czasie jazdy silnika 0,05 ms --------- */
 static void tick_init(void)
 {
     TIM4_PSCR = 4;                 /* 16 MHz / 16 = 1 MHz */
-    TIM4_ARR  = 100 - 1;           /* 1 MHz / 100 = 10 kHz = 0,1 ms (próbkowanie stall jak stock) */
+    TIM4_ARR  = 100 - 1;           /* 1 MHz / 100 = 10 kHz = 0,1 ms */
     TIM4_IER  = TIM4_IER_UIE;
     TIM4_CR1  = TIM4_CR1_CEN;
 }
 
+/* Jazda: 20 kHz — czułość krańca co 0,05 ms (v1.0.4; przy 0,1 ms brakowało np. 0,95 ms).
+ * Spoczynek: 10 kHz — czuwanie (wfi) budzi się rzadziej. Przełączenie tuż po zdarzeniu update
+ * (licznik ~0), więc nowe ARR nie przeskakuje; do 1 ms opóźnienia przypada na blank rozruchu. */
 void tim4_isr(void) __interrupt(IRQ_TIM4_UPD)
 {
-    static uint8_t sub;
+    static uint8_t sub, div = 10;
     TIM4_SR &= ~TIM4_SR_UIF;
-    motor_fast_tick();             /* co 0,1 ms: PWM mostka + stall */
-    if (++sub >= 10) {             /* co 1 ms */
+    motor_fast_tick();             /* PWM mostka + stall (takt wg motor_moving()) */
+    if (div == 10 || (sub & 1)) battery_track_poll();   /* co 0,1 ms w obu taktach */
+    if (++sub >= div) {            /* co 1 ms */
         sub = 0;
         g_ms++;
         motor_tick();              /* sterowanie silnikiem wymaga stałego taktu */
+        {   uint8_t d = motor_moving() ? 20 : 10;
+            if (d != div) { div = d; TIM4_ARR = (uint8_t)((d == 20 ? 50 : 100) - 1); }
+        }
     }
 }
 

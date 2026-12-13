@@ -35,7 +35,7 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 4  | battery (%) | value | report | |
 | 5  | fault (0 none / 1 stall / 2 no_movement / 3 sensor / 4 ping_pong) | enum | report | |
 | 6  | calibrate (trigger) | bool | set | Ad |
-| 7  | stall_sensitivity (3–30 samples) | value | set/report | |
+| 7  | stall_sensitivity (samples of 0.1 ms, 3–10) — reported by FW ≤ v1.0.3; v1.0.4 accepts writes (×2), reports DP 47 | value | set/report | |
 | 8  | battery_mv | value | report | |
 | 9  | local_temperature_calibration (×10, persistent) | value | set/report | 1 |
 | 10 | system_mode (heat/off) + control_mode (auto/manual/off) | enum | set/report | |
@@ -58,18 +58,22 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 30 | calibration_close_time (ms, = stroke) | value | report | |
 | 31 | calibration_open2_time (ms) | value | report | |
 | 32 | calibration_speed (%) | value | report | |
-| 33 | calibration_sensitivity | value | report | |
+| 33 | calibration_sensitivity (FW ≤ v1.0.3) | value | report | |
 | 34 | calibration_min_battery_mv | value | report | |
 | 36 | calibration_result (0 ok / 1 false end stop / 2 no end stop) | enum | report | |
 | 37 | autotune_min_speed (40–90 %) | value | set/report | U |
 | 35 | motor_autotune (set 1 = start; 0 idle / 1 running / 2 ok / 3 failed) | enum | set/report | AU |
 | 38 | false_end_stops (false end stops in normal moves since boot) | value | report | |
-| 39 | autotune_trace (packed: try # / next speed / next sensitivity / try·dir·pass·result) | value | report | |
+| 39 | autotune_trace (packed: persistence·try # / next speed / next sensitivity / try·dir·pass·result) | value | report | |
 | 40 | tx_lost (frames dropped without module acknowledgement since boot) | value | report | |
 | 41 | tx_overflow (frames dropped from the full send queue before sending, since boot) | value | report | |
 | 42 | ack_max (longest module acknowledgement time [ms] since boot) | value | report | |
 | 43 | ack_late (acknowledgements after the frame was given up, since boot) | value | report | |
 | 44 | ack_seq_mismatch (acknowledgements with another sequence number, since boot) | value | report | |
+| 45 | stall_periods (end stop after N PWM periods of 10 ms in a row, 1–5) | value | set/report | |
+| 46 | calibration_periods | value | report | |
+| 47 | stall_sensitivity (v1.0.4: half-samples of 0.05 ms, 6–20; HA shows 3–10 in 0.5 steps) | value | set/report | |
+| 48 | calibration_sensitivity (v1.0.4: half-samples, HA /2) | value | report | |
 
 Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves (10 s while calibrating) and
 at the end of a move; **settings** (DP 7, 9, 11, 13, 18–28, 37) after boot, after joining the network, on module query

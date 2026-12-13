@@ -1,4 +1,4 @@
-/* autotune.h — autodobór prędkości/czułości silnika, tylko na żądanie (menu „AU” / DP35). */
+/* autotune.h — autodobór prędkości/czułości/trwałości krańca, tylko na żądanie (menu „AU” / DP35). */
 #ifndef AUTOTUNE_H
 #define AUTOTUNE_H
 #include <stdint.h>

@@ -18,6 +18,8 @@ and a Zigbee2MQTT external converter in `z2m/` exposes the entities to Home Assi
   (MANUAL, *Direct Valve Based*); OFF mode; failsafe MANUAL→AUTO after a configurable HA silence (0.5–12 h).
 - 3-phase calibration (separate closing and opening times), end-stop detection from motor back-EMF (PC2),
   motor speed 10–90 %.
+- Motor auto-tune (speed / end-stop sensitivity, from 90 % down to a set minimum), ping-pong detection (false end stops
+  in a row → recalibration, then `E3`), unjam for a seized valve pin.
 - On-device menu (offset, open window, auto lock, min/max setpoint, BOOST, anti-calcification, display flip, brightness,
   battery type AA/LiFePO4, …) — every setting is also available from HA.
 - Active-halt low-power mode (RTC/LSE, wake-up from touch keys and from the Zigbee module), position reports while moving.
@@ -42,7 +44,8 @@ Pinout, wiring and board photos: **[docs/hardware.md](docs/hardware.md)** · uni
 ![STM8L052C6 pinout](docs/stm8l052c6-pinout.png)
 
 ## Build and flash
-Prebuilt firmware, the Z2M converter and the Android APK: **[Releases](https://github.com/bartek666666/hy368-trv-stm8-fw/releases)**.
+Prebuilt firmware, the Z2M converter and the Android APK: **[Releases](https://github.com/bartek666666/hy368-trv-stm8-fw/releases)**
+(what changed: [CHANGELOG.md](CHANGELOG.md)).
 
 Requires [SDCC](https://sdcc.sourceforge.net/), [stm8flash](https://github.com/vdudouyt/stm8flash) and an ST-Link V2
 (SWIM). Power the board either from the ST-Link 3.3 V (batteries out — fine for flashing, too weak for the motor) or from

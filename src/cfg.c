@@ -3,9 +3,10 @@
 #include "config.h"
 #include "cfg.h"
 
-#define CFG_MAGIC 0x554u   /* zmieniany przy zmianie układu cfg_t */
-#define CFG_MAGIC_553 0x553u   /* układ bez at_min_pwm — migrowany w cfg_load() */
-#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type/failsafe_h2/at_min_pwm — migrowany w cfg_load() */
+#define CFG_MAGIC 0x555u   /* zmieniany przy zmianie układu cfg_t */
+#define CFG_MAGIC_554 0x554u   /* układ bez stall_periods, czułość w próbkach 0,1 ms — migrowany w cfg_load() */
+#define CFG_MAGIC_553 0x553u   /* układ bez at_min_pwm (i jak 0x554) — migrowany w cfg_load() */
+#define CFG_MAGIC_OLD 0x552u   /* układ bez lcd_bright/bat_type/failsafe_h2 (i jak 0x553) — migrowany w cfg_load() */
 cfg_t g_cfg;
 
 static uint8_t sum8(const uint8_t *p, uint8_t n)
@@ -40,6 +41,7 @@ void cfg_defaults(void)
     g_cfg.bat_type = BAT_AA;
     g_cfg.failsafe_h2 = 8;                 /* 4 h */
     g_cfg.at_min_pwm = 40;
+    g_cfg.stall_periods = STALL_PERIODS_DEF;
     g_cfg.crc = cfg_crc(&g_cfg);
 }
 
@@ -47,7 +49,9 @@ void cfg_defaults(void)
 static void cfg_sanitize(void)
 {
     if (g_cfg.temp_corr_x10 < -90 || g_cfg.temp_corr_x10 > 90) g_cfg.temp_corr_x10 = 0;
-    if (g_cfg.stall_debounce < 3 || g_cfg.stall_debounce > 30) g_cfg.stall_debounce = STALL_DEBOUNCE_DEF;
+    if (g_cfg.stall_debounce < STALL_DEBOUNCE_MIN) g_cfg.stall_debounce = STALL_DEBOUNCE_MIN;
+    if (g_cfg.stall_debounce > STALL_DEBOUNCE_MAX) g_cfg.stall_debounce = STALL_DEBOUNCE_MAX;   /* dawne > okna: i tak prawie nie wykrywały */
+    if (g_cfg.stall_periods < 1 || g_cfg.stall_periods > STALL_PERIODS_MAX) g_cfg.stall_periods = STALL_PERIODS_DEF;
     if (g_cfg.pband_x10 < 5 || g_cfg.pband_x10 > 60) g_cfg.pband_x10 = 20;
     if (g_cfg.win_min != 0 && (g_cfg.win_min < 5 || g_cfg.win_min > 60)) g_cfg.win_min = 20;
     if (g_cfg.autolock > 1) g_cfg.autolock = 0;
@@ -70,22 +74,29 @@ void cfg_load(void)
 {
     const cfg_t *e = (const cfg_t *)EEPROM_BASE;
     const uint8_t *b = (const uint8_t *)EEPROM_BASE;
-    const uint8_t old_n = sizeof(cfg_t) - 4;          /* układ 0x552: bez lcd_bright/bat_type/failsafe_h2/at_min_pwm */
-    const uint8_t n553 = sizeof(cfg_t) - 1;           /* układ 0x553: bez at_min_pwm */
+    const uint8_t old_n = sizeof(cfg_t) - 5;          /* układ 0x552: bez lcd_bright/bat_type/failsafe_h2/at_min_pwm/stall_periods */
+    const uint8_t n553 = sizeof(cfg_t) - 2;           /* układ 0x553: bez at_min_pwm/stall_periods */
+    const uint8_t n554 = sizeof(cfg_t) - 1;           /* układ 0x554: bez stall_periods */
+    uint8_t mig = 1;                                  /* migracja: ustawienia i kalibracja zostają */
     g_cfg = *e;
-    if (g_cfg.magic == CFG_MAGIC_553 && b[n553 - 1] == sum8(b, n553 - 1)) {
-        g_cfg.magic = CFG_MAGIC;                      /* migracja: ustawienia i kalibracja zostają */
+    if (g_cfg.magic == CFG_MAGIC_554 && b[n554 - 1] == sum8(b, n554 - 1)) {
+    } else if (g_cfg.magic == CFG_MAGIC_553 && b[n553 - 1] == sum8(b, n553 - 1)) {
         g_cfg.at_min_pwm = 40;
-        g_cfg.crc = cfg_crc(&g_cfg);
     } else if (g_cfg.magic == CFG_MAGIC_OLD && b[old_n - 1] == sum8(b, old_n - 1)) {
-        g_cfg.magic = CFG_MAGIC;
         g_cfg.lcd_bright = 8;
         g_cfg.bat_type = BAT_AA;
         g_cfg.failsafe_h2 = 8;
         g_cfg.at_min_pwm = 40;
+    } else {
+        mig = 0;
+        if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg)) cfg_defaults();
+    }
+    if (mig) {
+        g_cfg.magic = CFG_MAGIC;
+        g_cfg.stall_debounce = (uint8_t)(g_cfg.stall_debounce * 2);   /* próbki 0,1 ms -> półpróbki 0,05 ms */
+        g_cfg.stall_periods = STALL_PERIODS_DEF;
         g_cfg.crc = cfg_crc(&g_cfg);
-    } else if (g_cfg.magic != CFG_MAGIC || g_cfg.crc != cfg_crc(&g_cfg))
-        cfg_defaults();
+    }
     cfg_sanitize();
 }
 
@@ -140,7 +151,7 @@ void diag_cal(uint8_t src)
 }
 
 #define DIAG_REP_OFF 4
-#define DIAG_REP_MAGIC 0xA5
+#define DIAG_REP_MAGIC 0xA6   /* zmieniany przy zmianie układu cal_report_t */
 void diag_cal_report_save(const cal_report_t *r)
 {
     const uint8_t *p = (const uint8_t *)r;

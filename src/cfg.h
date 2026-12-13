@@ -6,7 +6,7 @@
 typedef struct {
     uint16_t magic;         /* znacznik ważności */
     uint16_t valve_max_ms;  /* czas pełnego skoku (kalibracja) */
-    uint8_t  stall_debounce;/* kraniec = tyle kolejnych próbek PC2=1 w przerwach PWM (3..30, DP7) */
+    uint8_t  stall_debounce;/* kraniec = tyle kolejnych półpróbek PC2=1 (×0,05 ms) w oknie przerwy PWM (6..20, DP7) */
     uint8_t  last_setpoint; /* ostatnia docelowa temp ×2 (failsafe) */
     uint8_t  last_percent;  /* ostatnia pozycja % */
     uint8_t  pband_x10;     /* pasmo proporcjonalne regulatora ×10 °C */
@@ -27,6 +27,7 @@ typedef struct {
     uint8_t  bat_type;      /* b: 0 = 2× AA alkaliczne, 1 = LiFePO4 (krzywa % i progi) */
     uint8_t  failsafe_h2;   /* F: cisza HA -> MANUAL->AUTO, półgodziny 1..24 (0,5..12 h) */
     uint8_t  at_min_pwm;    /* U: minimalna prędkość autodoboru 40..90 % co 10 (niżej = cicho, ale słabszy docisk) */
+    uint8_t  stall_periods; /* kraniec dopiero po tylu kolejnych oknach PWM (×10 ms) z zatrzymaniem, 1..5 (DP45) */
     uint8_t  crc;           /* suma kontrolna */
 } cfg_t;
 
@@ -36,7 +37,8 @@ extern cfg_t g_cfg;
 typedef struct {
     uint16_t open1, close, open2; /* czasy faz [jedn. = tdiv ms]: otwieranie / zamykanie (= skok) / otwieranie; 0 = nieosiągnięta */
     uint8_t  tdiv;                /* ms na jednostkę (zależy od prędkości) */
-    uint8_t  speed, sens;         /* prędkość [%] i czułość krańca w tej kalibracji */
+    uint8_t  speed, sens;         /* prędkość [%] i czułość krańca (półpróbki) w tej kalibracji */
+    uint8_t  periods;             /* trwałość krańca w tej kalibracji */
     uint16_t min_mv;              /* minimum napięcia baterii pod obciążeniem [mV] */
     uint8_t  fault;               /* wynik: motor_fault_t (0 = OK) */
 } cal_report_t;

@@ -35,6 +35,7 @@ switches off again after 10 s without touching (fading out gradually at high bri
 | `E3` | ping-pong — false end stops in a row made the valve jump between open and closed; after one automatic recalibration it stops and waits: run **Ad** or **AU** (best with higher sensitivity / speed) |
 | `Ad 1` / `Ad 2` / `Ad 3` | calibration in progress (closing / opening / closing again) |
 | `AU 1` / `AU 2` / `AU 3` | motor auto-tune in progress (each try is a calibration) |
+| `od` | unjam in progress (3 s closing at full power, then `--` + ⌂ going to the open end stop) |
 | `--` + ⌂ | going to the open end stop (reference position) after power-up |
 
 | Icon | Meaning |
@@ -73,8 +74,9 @@ last item the menu closes.
 | **P** | proportional band: °C below setpoint = valve 100 % | 0.5–6.0 °C, step 0.5 | 2.0 |
 | **A** | factory reset: change `88` → `00` with + / −, then short ⌂ | — | — |
 | **Ad** | calibration: + / − shows `1`, then short ⌂ starts it | — | — |
+| **od** | unjam a seized pin (every move stops right after it starts): + / − shows `1`, then short ⌂ — 3 s closing at full power without end-stop detection, then back to the open end stop | — | — |
 | **U** | auto-tune minimum motor speed % (raise it if the auto-tuned valve does not close tightly) | 40–90, step 10 | 40 |
-| **AU** | motor auto-tune (quietest working speed / sensitivity): + / − shows `1`, then short ⌂ starts it | — | — |
+| **AU** | motor auto-tune (from 90 % down to **U**: quietest speed that still closes fully): + / − shows `1`, then short ⌂ starts it | — | — |
 | **PA** | Zigbee pairing: + / − shows `1`, then short ⌂ (network icon blinks) | — | — |
 
 - A changed motor speed (**n**) starts a calibration when the menu closes (the stroke time depends on the speed).
@@ -96,8 +98,9 @@ back-EMF; if the motor stops before the end at low speed (menu **n** ≈ 30 % on
 Calibration also runs automatically every N days (menu **8**), together with the anti-calcification stroke.
 
 Menu **AU** (or `motor_autotune` in HA) picks the motor settings for you, only when asked: it tries speed from menu **U** (default 40 %) up to 90 %; at each speed
-sensitivity starts at 8 and goes up (false end stop) or down (end stop not found), and keeps the first set where two calibrations in a row succeed with strokes within 10 %. If
-none works, the previous settings come back. It can take up to ~30 min; opening the menu cancels it.
+sensitivity starts at 7.5 and moves in 0.5 steps up (false end stop) or down (end stop not found); past 9.5 it requires the end stop to last 2, then 3 PWM
+periods (a valve that sticks on the way). It keeps the first set where two calibrations in a row succeed with strokes within 10 %. If none works, the previous
+settings come back. Usually a few minutes, worst case ~45 min; opening the menu cancels it.
 
 ## Built-in regulation (auto mode)
 

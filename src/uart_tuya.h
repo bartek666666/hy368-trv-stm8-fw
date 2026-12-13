@@ -11,7 +11,7 @@
 #define DP_BATTERY    4   /* report % */
 #define DP_FAULT      5   /* report kod błędu: 0 OK, 1/2 silnik (E1), 3 czujnik (E2) */
 #define DP_CALIBRATE  6   /* set trigger */
-#define DP_STALL_SENS 7   /* set/report: kraniec = N kolejnych próbek PC2 (3..30, g_cfg.stall_debounce) */
+#define DP_STALL_SENS 7   /* set (zgodność ze starym konwerterem): czułość w próbkach 0,1 ms 3..10 -> ×2; v1.0.4 nie raportuje */
 #define DP_BATT_MV    8   /* report mV (diag) */
 #define DP_OFFSET     9   /* set/report korekta temperatury ×10 (= menu 1, trwała, −90..90) */
 #define DP_MODE      10   /* set tryb: 0=AUTO (termostat), 1=MANUAL_POS (%) */
@@ -48,6 +48,13 @@
 #define DP_ACK_MAX   42   /* report: najdłuższy czas potwierdzenia ramki przez moduł [ms] od startu FW (diag) */
 #define DP_ACK_LATE  43   /* report: potwierdzenia po porzuceniu ramki (spóźnione) od startu FW (diag) */
 #define DP_ACK_SEQ   44   /* report: potwierdzenia z innym seq niż ramka w locie od startu FW (diag) */
+#define DP_STALL_PER 45   /* set/report: kraniec po N kolejnych oknach PWM (×10 ms) z zatrzymaniem, 1..5 */
+#define DP_CAL_PER   46   /* report: trwałość krańca w ostatniej kalibracji */
+/* v1.0.4: czułość w półpróbkach na nowych DP — DP 7/33 zostają w starych jednostkach, bo jeden konwerter
+ * obsługuje też głowice na starszym FW (inaczej HA pokazywałby im połowę, a zapis z HA podwajał) */
+#define DP_STALL_SENS2 47  /* set/report: kraniec = N kolejnych półpróbek PC2 po 0,05 ms (6..20, g_cfg.stall_debounce) */
+#define DP_CAL_SENS2   48  /* report: czułość (półpróbki) w ostatniej kalibracji */
+#define DP_UNJAM     49   /* set trigger: odklinowanie (zamknij 3 s pełną mocą bez krańca) + bazowanie; report 1 w trakcie */
 #define DP_AUTOTUNE  35   /* set 1 = start autodoboru; report enum 0 idle, 1 trwa, 2 OK, 3 nieudany */
 
 void uart_init(void);

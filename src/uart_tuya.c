@@ -198,7 +198,8 @@ static void report_all(void)
     dp_add(c, DP_CHILD_LOCK, 0x01, g_cfg.key_lock, 1);
     dp_add(c, DP_BOOST,      0x01, thermostat_boost_active(), 1);
     { uint8_t ph = motor_cal_phase();      /* kalibracja w toku (fazy 1–3; 4 = bazowanie) — przełącznik w HA wraca na OFF */
-      dp_add(c, DP_CALIBRATE, 0x01, ph >= 1 && ph <= 3, 1); }
+      dp_add(c, DP_CALIBRATE, 0x01, ph >= 1 && ph <= 3, 1);
+      dp_add(c, DP_UNJAM,     0x01, ph == 5, 1); }       /* odklinowanie w toku — przełącznik w HA wraca na OFF */
     dp_add(c, DP_BATT_MV,    0x02, battery_get_mv(), 4);
     dp_flush(c);
 }
@@ -211,7 +212,8 @@ static void report_settings(void)
     dp_add(c, DP_OFFSET,    0x02, (uint32_t)(int32_t)g_cfg.temp_corr_x10, 4);
     dp_add(c, DP_PBAND,     0x02, g_cfg.pband_x10, 4);
     dp_add(c, DP_WIN_TIME,  0x02, g_cfg.win_min, 4);
-    dp_add(c, DP_STALL_SENS,0x02, g_cfg.stall_debounce, 4);
+    dp_add(c, DP_STALL_SENS2,0x02, g_cfg.stall_debounce, 4);
+    dp_add(c, DP_STALL_PER, 0x02, g_cfg.stall_periods, 4);
     dp_add(c, DP_SP_MIN,    0x02, g_cfg.sp_min, 4);
     dp_add(c, DP_SP_MAX,    0x02, g_cfg.sp_max, 4);
     dp_add(c, DP_BOOST_T,   0x02, (uint16_t)g_cfg.boost_10s * 10, 4);
@@ -237,7 +239,8 @@ static void report_cal(void)
         dp_add(c, DP_CAL_CLOSE, 0x02, (uint32_t)r->close * r->tdiv, 4);
         dp_add(c, DP_CAL_OPEN2, 0x02, (uint32_t)r->open2 * r->tdiv, 4);
         dp_add(c, DP_CAL_SPEED, 0x02, r->speed, 4);
-        dp_add(c, DP_CAL_SENS,  0x02, r->sens, 4);
+        dp_add(c, DP_CAL_SENS2, 0x02, r->sens, 4);
+        dp_add(c, DP_CAL_PER,   0x02, r->periods, 4);
         dp_add(c, DP_CAL_MINMV, 0x02, r->min_mv, 4);
         dp_add(c, DP_CAL_RESULT,0x04, r->fault, 1);
     }
@@ -315,11 +318,14 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
             case DP_CHILD_LOCK: g_cfg.key_lock = val ? 1 : 0; cfg_save(); break;
             case DP_BOOST:     thermostat_boost(val ? 1 : 0); break;
             case DP_CALIBRATE: if (val) motor_calibrate(CAL_SRC_DP); break;   /* tylko „ON” (0 = nic) */
+            case DP_UNJAM:     if (val) motor_unjam(); break;
             case DP_AUTOTUNE:  if (val == 1) autotune_start(); set=1; break;     /* tylko na wyraźne polecenie */
             /* ustawienia (poza zakresem = bez zmian; raport zwrotny pokaże stan faktyczny) */
             case DP_OFFSET:    thermostat_set_offset((int16_t)(int32_t)val); set=1; break;
             case DP_PBAND:     thermostat_set_pband((uint8_t)val); set=1; break;
-            case DP_STALL_SENS: if (val>=3 && val<=30) { autotune_abort(); g_cfg.stall_debounce=(uint8_t)val; } set=1; break;
+            case DP_STALL_SENS: if (val>=3 && val<=10) { autotune_abort(); g_cfg.stall_debounce=(uint8_t)(val*2); } set=1; break;   /* stare jednostki */
+            case DP_STALL_SENS2: if (val>=STALL_DEBOUNCE_MIN && val<=STALL_DEBOUNCE_MAX) { autotune_abort(); g_cfg.stall_debounce=(uint8_t)val; } set=1; break;
+            case DP_STALL_PER:  if (val>=1 && val<=STALL_PERIODS_MAX) { autotune_abort(); g_cfg.stall_periods=(uint8_t)val; } set=1; break;
             case DP_WIN_TIME:  if (val==0 || (val>=5 && val<=60)) { g_cfg.win_min=(uint8_t)val;
                                    if (!val) thermostat_set_window_enable(0); } set=1; break;
             case DP_AUTOLOCK:  g_cfg.autolock = val ? 1 : 0; set=1; break;

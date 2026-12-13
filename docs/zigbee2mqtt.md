@@ -103,12 +103,14 @@ The **SET** icon is lit while the setpoint is being changed on the valve.
 | Property | Access | Range | Default | Menu | Description |
 |---|---|---|---|---|---|
 | `calibrate` | write | ON | — | Ad | Starts stroke calibration: open to the end stop, close fully (measures closing time = stroke), open again (measures opening time). Clears a motor fault. |
+| `unjam` | write | ON | — | od | Frees a jammed pin: drives towards closed at full power for 3 s with end-stop detection off, then goes to the open end stop (reference position, as after power-up). The stroke stays as calibrated. Clears a motor fault and cancels a running auto-tune. Use it when every move stops right after it starts (`stall` at once, in both directions). |
 | `motor_speed` | read/write | 10–90 %, step 10 | 90 % | n | Motor PWM duty. Lower = quieter, slower, weaker closing force. Too low (≈ 30 % on some valves) may stop before the end and look like an end stop. A change starts a calibration 5 s later (so dragging the HA slider does not start several). |
-| `stall_sensitivity` | read/write | 3–30 samples | 9 | — | End stop = this many consecutive "motor stopped" samples (back-EMF). Higher = stronger final press, lower = earlier stop. |
-| `motor_autotune` | read/write | write `start`; reads `idle` / `running` / `ok` / `failed` | — | AU | Finds the **quietest** working motor settings, only when asked: speed `autotune_min_speed` → 90 %; at each speed sensitivity starts at 8 and follows the failure type — false end stop → 10, 12, 16; end stop not detected → 6, 5 (at most 3 tries per speed, then the next speed). A set passes when two calibrations in a row succeed and their strokes agree within 10 %; the first passing set is kept. If none passes, the previous settings are restored and calibrated again (`failed`). Takes a few minutes up to ~30 min. Changing `motor_speed` / `stall_sensitivity`, entering the menu or another calibration cancels it (previous settings back). |
+| `stall_sensitivity` | read/write | 3–10, step 0.5 | 9 | — | End stop = the motor shows no back-EMF for this many 0.1 ms in a row within the 1 ms sampling window at the start of each PWM pause (sampled every 0.05 ms). Higher = fewer false end stops and a stronger final press; 10 (the whole window) rarely detects the end stop at all. |
+| `stall_periods` | read/write | 1–5 | 1 | — | End stop only after the motor stopped in this many PWM periods (10 ms each) in a row. Raise it (2–3) on a valve that sticks on the way: a sticky spot is brief, the real end stop lasts. |
+| `motor_autotune` | read/write | write `start`; reads `idle` / `running` / `ok` / `failed` | — | AU | Finds the **quietest** motor settings that still close fully, only when asked: starts at 90 % and steps down by 10 to `autotune_min_speed`. At each speed sensitivity starts at 7.5 and moves in 0.5 steps by the failure type — false end stop → 8 … 9.5, then 9 with `stall_periods` 2 and 3; end stop not detected → 7 … 5 (a change of direction or the end of the scale = the speed fails). A speed passes when two calibrations in a row succeed, their strokes agree within 10 %, and the closing time is at least 95 % of the longest one so far — a slower motor cannot cover the same stroke faster, so a shorter one means it stopped on the valve spring before the seat. The first speed that fails ends the search: the last passing set is kept and calibrated again. If 90 % fails, the previous settings are restored and calibrated again (`failed`). Usually 5–15 min. Changing `motor_speed` / `stall_sensitivity` / `stall_periods`, entering the menu or another calibration cancels it (previous settings back). |
 
-`autotune_min_speed` (menu **U**, 40–90 %, default 40): auto-tune starts at this speed. The quietest set that calibrates
-is not always tight when closed — if the radiator still gets warm with the valve at 0 %, raise it and run auto-tune again.
+`autotune_min_speed` (menu **U**, 40–90 %, default 40): the lowest speed auto-tune tries. If the radiator still gets
+warm with the valve at 0 %, raise it and run auto-tune again.
 
 **Calibration report** (sent after every calibration — also each auto-tune try — and with the settings):
 
@@ -119,6 +121,7 @@ is not always tight when closed — if the radiator still gets warm with the val
 | `calibration_open2_time` | ms | Phase 3: full opening (usually shorter than closing). |
 | `calibration_speed` | % | `motor_speed` used by this calibration. |
 | `calibration_sensitivity` | — | `stall_sensitivity` used by this calibration. |
+| `calibration_periods` | — | `stall_periods` used by this calibration. |
 | `calibration_result` | — | `ok`, `false_end_stop` (stopped too early → raise sensitivity), `no_end_stop` (end stop not detected in time → lower sensitivity). |
 | `calibration_min_battery_mv` | mV | Lowest battery voltage under motor load (incl. start-up current) during the calibration. Same PVD thresholds as `battery_mv` (~0.2 V steps; ≈ 3290 = above the top threshold). Compare with `battery_mv`: a big drop = weak or high-resistance batteries, even when the idle voltage looks fine. |
 
@@ -149,7 +152,7 @@ stop, so the motor does not keep hitting it.
 | `stall` | E1 | Unexpected end stop while moving (pin blocked, valve stuck) | Motor stops; retried automatically every 10 s. |
 | `no_movement` | E1 | Motor driven but no movement detected | As above. |
 | `sensor` | E2 | NTC open/short | Auto regulation can't work; use manual / Better Thermostat with an external sensor. |
-| `ping_pong` | E3 | 3 false end stops in a row during normal moves (end stop detected far from the end it was moving to, so the position jumps 0 ↔ 100 %) | First time: one automatic recalibration. If it happens again before a successful calibration: motor stops, **no** automatic retry — run `calibrate` (Ad) or `motor_autotune` (AU), ideally after raising `stall_sensitivity` / `motor_speed`. |
+| `ping_pong` | E3 | 3 false end stops in a row during normal moves (end stop detected far from the end it was moving to, so the position jumps 0 ↔ 100 %) | First time: one automatic recalibration. If it happens again before a successful calibration: motor stops, **no** automatic retry — run `calibrate` (Ad) or `motor_autotune` (AU), ideally after raising `stall_sensitivity` / `stall_periods` / `motor_speed`. |
 
 `autotune_trace` (read, diagnostics): last auto-tune try number and its result (`ok`, `false_end`, `no_end`,
 `mismatch` = two strokes disagree) → speed/sensitivity of the next try, try count at that speed, sensitivity direction
@@ -167,7 +170,7 @@ growing count means marginal end stop detection on that valve — raise sensitiv
 
 `tx_lost` (read, diagnostics): frames to the Zigbee module dropped without acknowledgement since the firmware started.
 The firmware keeps one frame in flight and waits up to 3 s for the module's acknowledgement (matched by sequence number), retrying up to 4 times; a newer
-report of the same kind replaces one still waiting. The calibration / auto-tune result (DP 29–39) is sent as its own
+report of the same kind replaces one still waiting. The calibration / auto-tune result (DP 29–39, 46, 48) is sent as its own
 short report and repeated 30 s and 120 s after the end of a calibration. While calibrating, the position is reported
 every 10 s (3 s in normal moves).
 
@@ -233,11 +236,12 @@ regulation at `current_heating_setpoint`.
 | `lcd_brightness` | numeric | RW | 1–8 | 8 | J |
 | `calibrate` | binary | W | ON | — | Ad |
 | `motor_speed` | numeric % | RW | 10–90, step 10 | 90 | n |
-| `stall_sensitivity` | numeric | RW | 3–30 | 9 | |
+| `stall_sensitivity` | numeric | RW | 3–10 (0.5) | 9 | |
+| `stall_periods` | numeric | RW | 1–5 | 1 | |
 | `autotune_min_speed` | numeric % | RW | 40–90, step 10 | 40 | U |
 | `motor_autotune` | enum | RW | start / idle, running, ok, failed | idle | AU |
 | `calibration_open1_time`, `calibration_close_time`, `calibration_open2_time` | numeric ms | R | — | — | |
-| `calibration_speed`, `calibration_sensitivity` | numeric | R | — | — | |
+| `calibration_speed`, `calibration_sensitivity`, `calibration_periods` | numeric | R | — | — | |
 | `calibration_min_battery_mv` | numeric mV | R | — | — | |
 | `calibration_result` | enum | R | ok, false_end_stop, no_end_stop | — | |
 | `false_end_stops` | numeric | R | 0–255 | — | |

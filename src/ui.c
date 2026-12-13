@@ -25,7 +25,7 @@
 #define LOCK_FLASH_T   8     /* × 250 ms: miganie klucza po próbie przy blokadzie */
 
 enum { S_OFF, S_SETPT, S_TEMP, S_MENU };
-enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_FSAFE, M_SPEED, M_PBAND, M_RESET, M_CAL, M_ATMIN, M_AUTO, M_PAIR, M_N };
+enum { M_CORR, M_WIN, M_ALOCK, M_SPMIN, M_SPMAX, M_BOOST, M_VALVE, M_DESC, M_FLIP, M_LCD, M_BRIGHT, M_BATT, M_FSAFE, M_SPEED, M_PBAND, M_RESET, M_CAL, M_UNJAM, M_ATMIN, M_AUTO, M_PAIR, M_N };
 
 static uint8_t  s_state = S_OFF, s_item, s_act, s_rst;
 static uint8_t  s_blink, s_lockfl, s_cal, s_dirty;
@@ -91,6 +91,7 @@ static void menu_render(void)
                   lcd_icon(IC_DEGC); break;
     case M_RESET: lcd_glyph(2, G_A); lcd_num2(s_rst, 1); break;                      /* 88 -> 00 */
     case M_CAL:   lcd_glyph(0, G_A); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;
+    case M_UNJAM: lcd_glyph(0, G_o); lcd_glyph(1, G_d); if (s_act) lcd_digit(2, 1); break;   /* odklinowanie */
     case M_ATMIN: lcd_glyph(2, G_U); lcd_num2(g_cfg.at_min_pwm, 0); break;          /* min. prędkość autodoboru [%] */
     case M_AUTO:  lcd_glyph(0, G_A); lcd_glyph(1, G_U); if (s_act) lcd_digit(2, 1); break;   /* autodobór */
     case M_PAIR:  lcd_glyph(0, G_P); lcd_glyph(1, G_A); if (s_blink) lcd_icon(IC_NET);
@@ -172,6 +173,7 @@ static void menu_adj(int8_t d)
     case M_PBAND: v = (int8_t)(g_cfg.pband_x10 / 5 * 5 + d * 5); if (v >= 5 && v <= 60) g_cfg.pband_x10 = (uint8_t)v; break;
     case M_RESET: s_rst = s_rst ? 0 : 88; break;
     case M_CAL:
+    case M_UNJAM:
     case M_AUTO:
     case M_PAIR:  s_act ^= 1; break;
     default: break;                                              /* M_VALVE: tylko podgląd */
@@ -191,6 +193,7 @@ static void menu_event(uint8_t ev)
             motor_calibrate(CAL_SRC_RESET); menu_exit(); return;
         }
         if (s_item == M_CAL  && s_act) { motor_calibrate(CAL_SRC_MENU_AD); menu_exit(); return; }
+        if (s_item == M_UNJAM && s_act) { motor_unjam(); menu_exit(); return; }
         if (s_item == M_AUTO && s_act) { menu_exit(); autotune_start(); return; }
         if (s_item == M_PAIR && s_act) { uart_request_pairing(); menu_exit(); return; }
         if (++s_item >= M_N) { menu_exit(); return; }
@@ -262,9 +265,10 @@ void ui_task(void)
         if (++s_noop >= AUTOLOCK_T) { s_noop = 0; g_cfg.key_lock = 1; cfg_save(); uart_request_report(); }
     }
 
-    if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2/3; HOME: „--” + domek */
+    if (ph) {                                                    /* kalibracja: „Ad” + krok 1/2/3; HOME: „--” + domek; odklinowanie: „od” */
         s_cal = 1; lcd_on(); lcd_clear();
         if (ph == 4) { lcd_glyph(0, G_MINUS); lcd_glyph(1, G_MINUS); lcd_icon(IC_HOME); }
+        else if (ph == 5) { lcd_glyph(0, G_o); lcd_glyph(1, G_d); }
         else { lcd_glyph(0, G_A); lcd_glyph(1, autotune_state() == AT_RUNNING ? G_U : G_d); lcd_digit(2, ph); }
         lcd_icon(IC_VALVE);
         lcd_show();
