@@ -15,6 +15,7 @@ static volatile uint8_t s_rtc_flag = 0;  /* wybudzenie z RTC */
 static uint16_t s_period_ms = 500;       /* okres wakeup RTC (LSE 500 ms, LSI ~431 ms) */
 static uint32_t s_awake_t = 0;           /* g_ms ostatniego wybudzenia z EXTI */
 volatile uint16_t g_rtc_wakes = 0;       /* licznik wybudzeń RTC (podgląd przez SWIM) */
+volatile uint16_t g_mod_wakes = 0;       /* zbocza WAKE_IN od modułu (DP 52) */
 
 /* RTC: LSE jak OFW (CLK_CRTCR=0x10); brak kwarcu -> LSI. Wakeup co 1024 × 16 taktów RTCCLK. */
 static void rtc_init(void)
@@ -134,4 +135,5 @@ void wake_in_isr(void) __interrupt(IRQ_EXTI7)
 {
     EXTI_SR1 = 0x80;
     s_wake_in = 1;
+    g_mod_wakes++;
 }

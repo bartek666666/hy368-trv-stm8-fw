@@ -63,7 +63,7 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 36 | calibration_result (0 ok / 1 false end stop / 2 no end stop) | enum | report | |
 | 37 | autotune_min_speed (40–90 %) | value | set/report | U |
 | 35 | motor_autotune (set 1 = start; 0 idle / 1 running / 2 ok / 3 failed) | enum | set/report | AU |
-| 38 | false_end_stops (false end stops in normal moves since boot) | value | report | |
+| 38 | false_end_stops (false end stops in normal moves since the last successful calibration) | value | report | |
 | 39 | autotune_trace (packed: persistence·try # / next speed / next sensitivity / try·dir·pass·result) | value | report | |
 | 40 | tx_lost (frames dropped without module acknowledgement since boot) | value | report | |
 | 41 | tx_overflow (frames dropped from the full send queue before sending, since boot) | value | report | |
@@ -74,6 +74,10 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 46 | calibration_periods | value | report | |
 | 47 | stall_sensitivity (v1.0.4: half-samples of 0.05 ms, 6–20; HA shows 3–10 in 0.5 steps) | value | set/report | |
 | 48 | calibration_sensitivity (v1.0.4: half-samples, HA /2) | value | report | |
+| 50 | rx_bad (frames from the module rejected: checksum, length, cut off, since boot) | value | report | |
+| 51 | rx_junk (bytes from the module outside a frame, since boot) | value | report | |
+| 52 | module_wakes (wake-line edges from the module, since boot) | value | report | |
+| 53 | rx_commands (set commands received from the module, since boot) | value | report | |
 
 Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves (10 s while calibrating) and
 at the end of a move; **settings** (DP 7, 9, 11, 13, 18–28, 37) after boot, after joining the network, on module query

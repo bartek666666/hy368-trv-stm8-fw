@@ -135,7 +135,7 @@ const definition = {
             .withDescription('Last calibration result: false_end_stop = stopped too early (raise sensitivity), ' +
                 'no_end_stop = end stop not detected in time (lower sensitivity)'),
         e.numeric('false_end_stops', ea.STATE)
-            .withDescription('False end stops during normal operation since FW start; growing = marginal end stop detection ' +
+            .withDescription('False end stops during normal operation since the last successful calibration; growing = marginal end stop detection ' +
                 '(raise sensitivity or run autotune). 3 in a row = recalibration, again = ping_pong fault'),
         e.numeric('tx_lost', ea.STATE)
             .withDescription('Frames to the Zigbee module dropped without acknowledgement since FW start (diagnostics; ' +
@@ -149,6 +149,16 @@ const definition = {
             .withDescription('Acknowledgements that arrived after the frame was given up, since FW start (diagnostics)'),
         e.numeric('ack_seq_mismatch', ea.STATE)
             .withDescription('Acknowledgements with a sequence number other than the frame in flight, since FW start (diagnostics)'),
+        e.numeric('rx_bad', ea.STATE)
+            .withDescription('Frames from the Zigbee module rejected (bad checksum, too long or cut off), since FW start (diagnostics)'),
+        e.numeric('rx_junk', ea.STATE)
+            .withDescription('Bytes from the Zigbee module outside a frame, since FW start (diagnostics). ' +
+                'Growing = frame starts lost, e.g. while the MCU wakes up'),
+        e.numeric('module_wakes', ea.STATE)
+            .withDescription('Times the Zigbee module woke the MCU (wake line), since FW start (diagnostics)'),
+        e.numeric('rx_commands', ea.STATE)
+            .withDescription('Commands (set) received from the Zigbee module, since FW start (diagnostics). ' +
+                'Compare with the commands sent from Z2M to spot lost ones'),
         e.text('autotune_trace', ea.STATE)
             .withDescription('Auto-tune diagnostics: last try number and result → next speed/sensitivity, try, direction, pass'),
         e.battery(),
@@ -218,6 +228,10 @@ const definition = {
             [42, 'ack_max', tuya.valueConverter.raw],                    // DP_ACK_MAX ms
             [43, 'ack_late', tuya.valueConverter.raw],                   // DP_ACK_LATE
             [44, 'ack_seq_mismatch', tuya.valueConverter.raw],           // DP_ACK_SEQ
+            [50, 'rx_bad', tuya.valueConverter.raw],                     // DP_RX_BAD
+            [51, 'rx_junk', tuya.valueConverter.raw],                    // DP_RX_JUNK
+            [52, 'module_wakes', tuya.valueConverter.raw],               // DP_MOD_WAKES
+            [53, 'rx_commands', tuya.valueConverter.raw],                // DP_RX_CMDS
             [45, 'stall_periods', tuya.valueConverter.raw],              // DP_STALL_PER
             [46, 'calibration_periods', tuya.valueConverter.raw],        // DP_CAL_PER
             // DP_AT_TRACE: [31..30] trwałość, [29..24] próba, [23..16] prędkość, [15..8] czułość (półpróbki),

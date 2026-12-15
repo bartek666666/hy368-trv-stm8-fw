@@ -3,6 +3,23 @@
 All notable changes to the firmware, the Zigbee2MQTT converter and the docs.
 Prebuilt files for every version: [Releases](https://github.com/bartek666666/hy368-trv-stm8-fw/releases).
 
+## [Unreleased]
+
+### Fixed
+- **Failsafe never fired:** any frame from the Zigbee module (network status, acknowledgements of our own reports)
+  reset the HA-silence timer, so a valve left in manual stayed there for good. Now only commands from HA (set) reset it.
+  With `failsafe_time` working, a valve driven by Better Thermostat that gets no new opening for that long goes back to
+  its own auto regulation until the next command.
+
+### Changed
+- `false_end_stops` (DP 38) starts from zero after every successful calibration (was: since the firmware started), so
+  it shows whether new end-stop settings helped.
+
+### Added
+- Receive diagnostics (DP 50–53): `rx_bad`, `rx_junk`, `module_wakes`, `rx_commands`. Found when a lone `control_mode`
+  command to a sleeping valve got no answer at all. The counters are also sent after any settings write.
+- A frame from the module cut off for more than 50 ms is dropped, so the parser does not wait for the rest of it.
+
 ## [1.0.4] — 2026-12-13
 
 The finer end-stop sensing has run on 17 valves (V3.2, V4.0, V7.2 boards) since 2026-12-10, the calibration pause and the

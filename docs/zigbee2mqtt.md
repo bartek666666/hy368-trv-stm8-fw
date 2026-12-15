@@ -163,7 +163,7 @@ auto-tune tries) that measures less than half of the previous stroke counts as a
 Manual calibration (menu Ad, `calibrate`, factory reset, first start) accepts any stroke ≥ 1 s — use it after moving
 the head to a valve with a shorter stroke.
 
-`false_end_stops` (read): false end stops during normal moves since the firmware started (an end stop more than 25 % of
+`false_end_stops` (read): false end stops during normal moves since the last successful calibration (an end stop more than 25 % of
 the stroke away from the end the motor was moving to; the position still re-syncs, so a single one is tolerated). A
 growing count means marginal end stop detection on that valve — raise sensitivity or run auto-tune before it turns into
 `ping_pong`.
@@ -179,8 +179,15 @@ firmware started — the firmware produced reports faster than the module accept
 
 `ack_max` (read, ms), `ack_late`, `ack_seq_mismatch` (read): longest acknowledgement time, acknowledgements that came
 after the frame was given up, and acknowledgements carrying another sequence number (ignored) — all since the firmware
-started. The link counters (DP 40–44) are sent once, with the last repeat of a calibration result (120 s), and when the
-module asks for the state.
+started.
+
+`rx_bad`, `rx_junk`, `module_wakes`, `rx_commands` (read, diagnostics, since the firmware started): frames from the module
+rejected (bad checksum, too long, or cut off for more than 50 ms), bytes outside a frame (a lost frame start), wake-line
+edges from the module, and set commands received. If HA sends a command and `rx_commands` does not grow, the command
+never reached the MCU.
+
+The link counters (DP 40–44, 50–53) are sent once, with the last repeat of a calibration result (120 s), when the
+module asks for the state, and after any settings write (e.g. `lcd_brightness`).
 
 Faults never hang the firmware — the error is reported and the main loop keeps running. Without a valid calibration
 the motor fault stays until `calibrate` (menu Ad). A fault is reported immediately when it appears and when it clears,
@@ -250,6 +257,10 @@ regulation at `current_heating_setpoint`.
 | `ack_max` | numeric | R | 0–65535 | ms | |
 | `ack_late` | numeric | R | 0–65535 | — | |
 | `ack_seq_mismatch` | numeric | R | 0–65535 | — | |
+| `rx_bad` | numeric | R | 0–65535 | — | |
+| `rx_junk` | numeric | R | 0–65535 | — | |
+| `module_wakes` | numeric | R | 0–65535 | — | |
+| `rx_commands` | numeric | R | 0–65535 | — | |
 | `autotune_trace` | text | R | e.g. `#5 false_end → 70/10 try 2 up pass 1` | — | |
 | `battery` | numeric % | R | 0–100 | — | |
 | `battery_mv` | numeric mV | R | — | — | |

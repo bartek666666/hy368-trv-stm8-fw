@@ -23,6 +23,10 @@ static uint8_t flen=0;
 static uint8_t report_req=0;
 static uint8_t settings_req=1;               /* ustawienia po starcie */
 static volatile uint16_t s_rx_t=0;           /* g_ms ostatniego bajtu RX (czuwanie po ramce) */
+static uint16_t s_rx_bad;                    /* ramki odrzucone: zła suma / za długa / urwana, od startu (DP 50) */
+static uint16_t s_rx_junk;                   /* bajty poza ramką (np. zgubione 55 AA), od startu (DP 51) */
+static uint16_t s_rx_cmds;                   /* poprawne polecenia DP_SET od modułu, od startu (DP 53) */
+#define RX_GAP_MS 50                          /* przerwa w ramce dłuższa niż to = ramka urwana (9600 bd: 1 B ≈ 1 ms) */
 
 /* --- komendy Tuya Zigbee (dispatch OFW bac8, nadawanie c95a) --- */
 #define FRAME_VER       0x02
@@ -261,6 +265,10 @@ static void report_diag(void)
     dp_add(c, DP_ACK_MAX,    0x02, s_ack_max, 4);
     dp_add(c, DP_ACK_LATE,   0x02, s_ack_late, 4);
     dp_add(c, DP_ACK_SEQ,    0x02, s_ack_seq, 4);
+    dp_add(c, DP_RX_BAD,     0x02, s_rx_bad, 4);
+    dp_add(c, DP_RX_JUNK,    0x02, s_rx_junk, 4);
+    dp_add(c, DP_MOD_WAKES,  0x02, g_mod_wakes, 4);
+    dp_add(c, DP_RX_CMDS,    0x02, s_rx_cmds, 4);
     dp_flush(c);
 }
 
@@ -351,6 +359,7 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
         thermostat_set_target(thermostat_get_target());   /* nowe min/max przytnij nastawę */
         cfg_save(); uart_request_settings();
         uart_request_cal(0);                  /* zapis ustawienia wymusza też wynik (zapis lcd_brightness = podgląd) */
+        diag_req = 1;                         /* … i liczniki kanału (podgląd bez kalibracji) */
     }
     s_report_cmd = CMD_DP_RESP;              /* stan po komendzie -> 0x05 (OFW c6ec) */
     uart_request_report();
@@ -366,7 +375,6 @@ static void dispatch(void)
     uint8_t cmd = frame[5];
     uint8_t len = frame[7];                 /* len_lo (len_hi = 0 sprawdzone w parserze) */
     const uint8_t *data = &frame[8];
-    thermostat_notify_rx();                 /* ramka z modułu = komunikacja żyje (reset failsafe) */
     switch (cmd) {
         case CMD_PRODUCT:                   /* zwróć JSON product info */
             send_frame(CMD_PRODUCT, seq, (const uint8_t*)PRODUCT_JSON, sizeof(PRODUCT_JSON)-1);
@@ -381,6 +389,10 @@ static void dispatch(void)
             break;
         case CMD_DP_SET:                    /* ustaw DP (pozycja/target/offset/tryb/...) */
             s_net_joined = 1;
+            s_rx_cmds++;
+            thermostat_notify_rx();         /* polecenie z HA = reset failsafe; NIE każda ramka modułu —
+                                             * status sieci / potwierdzenia raportów przychodzą też bez HA
+                                             * i trzymały głowicę w MANUAL bez końca (Ł1 2026-12-14) */
             handle_dp_set(data, len);
             break;
         case CMD_DP_RESP:                   /* moduł potwierdza nasz raport (data[0] = 1) => jest w sieci */
@@ -398,19 +410,24 @@ static void dispatch(void)
 void uart_poll(void)
 {
     /* złóż ramkę z pierścienia: 55 AA ver seq(2) cmd len(2) dane suma */
+    if (flen && rxt == rxh) {                  /* urwana: w ramce cisza > RX_GAP_MS (s_rx_t 16-bit z ISR -> odczyt bez przerwań) */
+        uint16_t gap;
+        disable_irq(); gap = (uint16_t)((uint16_t)g_ms - s_rx_t); enable_irq();
+        if (gap >= RX_GAP_MS) { flen=0; s_rx_bad++; }
+    }
     while (rxt != rxh) {
         uint8_t c = rxb[rxt]; rxt=(uint8_t)(rxt+1); if(rxt>=RXBUF) rxt=0;
-        if (flen==0 && c!=0x55) continue;
-        if (flen==1 && c!=0xAA) { flen=0; continue; }
+        if (flen==0 && c!=0x55) { s_rx_junk++; continue; }
+        if (flen==1 && c!=0xAA) { flen=0; s_rx_junk+=2; continue; }
         if (flen < sizeof(frame)) frame[flen++]=c;
         if (flen>=8) {
             uint8_t total;
-            if (frame[6] || frame[7] > sizeof(frame) - 9) { flen=0; continue; }   /* za długa */
+            if (frame[6] || frame[7] > sizeof(frame) - 9) { flen=0; s_rx_bad++; continue; }   /* za długa */
             total = (uint8_t)(9 + frame[7]);      /* nagłówek 8 + dane + suma */
             if (flen >= total) {
                 uint8_t sum=0,i;
                 for (i=0;i<total-1;i++) sum+=frame[i];
-                if (sum==frame[total-1]) dispatch();
+                if (sum==frame[total-1]) dispatch(); else s_rx_bad++;
                 flen=0;
             }
         }

@@ -39,7 +39,7 @@ static motor_fault_t s_fault = MF_OK;
 static uint8_t  s_target_pct = 0;
 static cal_report_t s_rep;                   /* raport ostatniej kalibracji (DP 29–34, EEPROM diag) */
 static uint8_t  s_rep_cnt = 0;               /* licznik zakończonych kalibracji (autodobór czeka na zmianę) */
-static uint8_t  s_false_cnt = 0;             /* fałszywe krańce w ST_OPEN/ST_CLOSE od startu (DP 38) */
+static uint8_t  s_false_cnt = 0;             /* fałszywe krańce w ST_OPEN/ST_CLOSE od ostatniej udanej kalibracji (DP 38) */
 static uint8_t  s_false_run = 0;             /* ... pod rząd (zeruje dojazd do celu / prawdziwy kraniec) */
 static uint8_t  s_pp_recal = 0;              /* 1 = rekalibracja po ping-pongu już zużyta (do udanej kalibracji) */
 static uint16_t s_ref_max = 0;               /* skok sprzed kalibracji (0 = brak) — odniesienie wiarygodności */
@@ -207,7 +207,7 @@ static void cal_end(motor_fault_t f)
     s_fault = f;
     enter_brake();
     if (f != MF_OK) s_state = ST_ERR;
-    else { s_pp_recal = 0; s_false_run = 0; }
+    else { s_pp_recal = 0; s_false_run = 0; s_false_cnt = 0; }   /* udana: licznik od nowa — widać, czy nowe ustawienia pomogły */
     s_rep.min_mv = battery_track_stop();
     s_rep.fault = (uint8_t)f;
     diag_cal_report_save(&s_rep);

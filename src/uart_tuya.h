@@ -55,6 +55,10 @@
 #define DP_STALL_SENS2 47  /* set/report: kraniec = N kolejnych półpróbek PC2 po 0,05 ms (6..20, g_cfg.stall_debounce) */
 #define DP_CAL_SENS2   48  /* report: czułość (półpróbki) w ostatniej kalibracji */
 #define DP_UNJAM     49   /* set trigger: odklinowanie (zamknij 3 s pełną mocą bez krańca) + bazowanie; report 1 w trakcie */
+#define DP_RX_BAD    50   /* report: ramki od modułu odrzucone (suma / długość / urwane) od startu FW (diag) */
+#define DP_RX_JUNK   51   /* report: bajty od modułu poza ramką od startu FW (diag; zgubiony początek ramki) */
+#define DP_MOD_WAKES 52   /* report: wybudzenia MCU przez moduł (linia WAKE_IN) od startu FW (diag) */
+#define DP_RX_CMDS   53   /* report: poprawne polecenia DP_SET od modułu od startu FW (diag) */
 #define DP_AUTOTUNE  35   /* set 1 = start autodoboru; report enum 0 idle, 1 trwa, 2 OK, 3 nieudany */
 
 void uart_init(void);

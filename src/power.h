@@ -9,6 +9,7 @@
 
 extern volatile uint32_t g_ms;
 extern volatile uint16_t g_rtc_wakes;
+extern volatile uint16_t g_mod_wakes;   /* zbocza WAKE_IN od modułu (DP 52) */
 
 void power_init(void);          /* RTC wakeup 0,5 s + EXTI przycisków i WAKE_IN */
 void power_wake_module(void);   /* obudź moduł Zigbee przed wysyłką ramki UART */
