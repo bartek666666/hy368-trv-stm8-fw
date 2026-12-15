@@ -127,7 +127,8 @@ const definition = {
     // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat).
     // queryOnConfigure: przy nowym parowaniu announce przychodzi przed interview (definicja jeszcze
     // niepodpięta -> brak zapytania, ustawienia `unknown`); configure biegnie po interview.
-    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true, queryOnConfigure: true}), otaExtend],
+    // otaExtend pierwszy: tz z tuyaBase nie ma listy kluczy i przechwyciłby mcu_ota / mcu_version
+    extend: [otaExtend, tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true, queryOnConfigure: true})],
     exposes: [
         // regulacja: setpoint + temperatura lokalna + tryb
         e.climate()
