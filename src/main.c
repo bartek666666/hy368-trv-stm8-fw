@@ -16,8 +16,25 @@
 #include "cfg.h"
 #include "ui.h"
 #include "autotune.h"
+#include "ota_state.h"
 
 volatile uint32_t g_ms = 0;        /* licznik milisekund */
+
+/* pełna tablica wektorów (0x80 B): bootloader przekierowuje każde przerwanie n na INT APP_BASE+4n */
+void unused_isr(void) __interrupt(29) {}
+
+/* po OTA: nowy obraz działa OTA_CONFIRM_MS -> potwierdź bootloaderowi (inaczej po 3 startach czeka na obraz) */
+static void ota_confirm(void)
+{
+    static uint8_t done;
+    const volatile uint8_t *e = (const volatile uint8_t *)OTA_EE_BASE;
+    if (done || g_ms < OTA_CONFIRM_MS) return;
+    done = 1;
+    if (e[OTA_EE_MAGIC] == OTA_MAGIC && e[OTA_EE_STATE] == OTA_ST_TRIAL) {
+        ee_write(OTA_EE_BASE + OTA_EE_STATE, OTA_ST_OK);
+        ee_write(OTA_EE_BASE + OTA_EE_BOOTS, 0);
+    }
+}
 
 /* --------- init zegara: HSI 16 MHz, bez podziału --------- */
 static void clock_init(void)
@@ -139,12 +156,13 @@ void main(void)
         uart_poll();                           /* obsługa ramek Tuya (ciągle) */
         if (due(&t_btn,   20))  buttons_poll();
         if (due(&t_ntc,10000))  ntc_sample();      /* jak pełne wybudzenie OFW co 10 s */
-        if (due(&t_th,  1000))  thermostat_task();
+        if (!uart_ota_busy() && due(&t_th, 1000)) thermostat_task();   /* w OTA zawór stoi */
         if (due(&t_bat,10000))  battery_sample();
         if (due(&t_fault, 100)) faults_task();
         if (due(&t_lcd,  250))  ui_task();     /* ekrany, menu, wygaszanie, „Ad 1/2” */
         motor_service();                       /* nadzór ruchu/pozycji/stall */
         autotune_service();                    /* autodobór prędkości/czułości (gdy uruchomiony) */
+        ota_confirm();
         {   /* w trakcie ruchu raport pozycji co 3 s (HA widzi faktyczną pozycję), koniec ruchu -> raport końcowy;
              * w kalibracji co 10 s — moduł przepuszcza ~1 wiadomość / 5 s, a wynik ma dojść (test7) */
             static uint8_t was_busy;

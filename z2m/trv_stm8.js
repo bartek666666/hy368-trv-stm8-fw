@@ -27,6 +27,97 @@ const controlMode = tuya.valueConverterBasic.lookup({auto: tuya.enum(0), manual:
 // czułość krańca: FW liczy półpróbki po 0,05 ms (v1.0.4), HA pokazuje jak dawniej próbki 0,1 ms co 0,5
 const halfSamples = {from: (v) => v / 2, to: (v) => Math.round(v * 2)};
 
+// --- OTA firmware MCU (Tuya MCU-OTA przez klaster EF00; moduł TYZS5 przepisuje to na serial 0x0B–0x0E) ---
+// Start: MQTT zigbee2mqtt/<urządzenie>/set {"mcu_ota": {"version": "1.0.6", "crc": <crc32>, "data": "<base64>"}}
+// (plik z fw/tools/mkota.py). Obraz w pamięci Z2M do końca transferu; MCU sam prosi o kolejne bloki.
+const otaImages = new Map();   // ieeeAddr -> {data, crc, size, version, t0, requested, notifies}
+const OTA_NOTIFY_RETRY_MS = 30000;
+const OTA_NOTIFY_TRIES = 3;
+const otaResult = ['ok', 'crc_error', 'timeout', 'too_big', 'rejected'];
+const crc32 = (buf) => {
+    let c = 0xFFFFFFFF;
+    for (const b of buf) {
+        c ^= b;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+};
+// wersja Tuya: (maj<<6)|(min<<4)|patch
+const versionByte = (v) => {
+    if (typeof v === 'number') return v & 0xFF;
+    const [a, b, c] = String(v).split('.').map(Number);
+    return ((a & 3) << 6) | ((b & 3) << 4) | (c & 15);
+};
+const versionText = (b) => `${b >> 6}.${(b >> 4) & 3}.${b & 15}`;
+const otaNotify = async (endpoint, img) => {
+    img.notifies++;
+    await endpoint.command('manuSpecificTuya', 'mcuOtaNotify', {
+        seq: img.notifies, key_hi: img.crc, key_lo: img.size, version: img.version, imageSize: img.size, crc: img.crc,
+    }, {disableDefaultResponse: true});
+};
+const otaExtend = {
+    isModernExtend: true,
+    exposes: [
+        e.text('mcu_version', ea.STATE_GET).withDescription('MCU firmware version (read on request)'),
+        e.enum('mcu_ota_state', ea.STATE, ['notified', 'transferring', ...otaResult])
+            .withDescription('MCU firmware update over Zigbee: state of the last update'),
+        e.numeric('mcu_ota_progress', ea.STATE).withUnit('%')
+            .withDescription('MCU firmware update progress'),
+    ],
+    toZigbee: [{
+        key: ['mcu_ota', 'mcu_version'],
+        convertSet: async (entity, key, value, meta) => {
+            if (key !== 'mcu_ota') return;
+            const img = typeof value === 'string' ? JSON.parse(value) : value;
+            const data = Buffer.from(img.data, 'base64');
+            const crc = crc32(data);
+            if (img.crc !== undefined && (img.crc >>> 0) !== crc) throw new Error(`mcu_ota: CRC ${crc} != ${img.crc}`);
+            const st = {data, crc, size: data.length, version: versionByte(img.version), t0: Date.now(), requested: false, notifies: 0};
+            const ieee = meta.device.ieeeAddr;
+            otaImages.set(ieee, st);
+            await otaNotify(entity, st);
+            // pierwsza ramka do śpiącej głowicy bywa gubiona — notify ponownie, dopóki MCU nie poprosi o blok
+            const retry = () => setTimeout(async () => {
+                if (otaImages.get(ieee) !== st || st.requested || st.notifies >= OTA_NOTIFY_TRIES) return;
+                try { await otaNotify(entity, st); } catch (err) { /* następna próba */ }
+                retry();
+            }, OTA_NOTIFY_RETRY_MS);
+            retry();
+            return {state: {mcu_ota_state: 'notified', mcu_ota_progress: 0}};
+        },
+        convertGet: async (entity, key, meta) => {
+            await entity.command('manuSpecificTuya', 'mcuVersionRequest', {seq: 1}, {disableDefaultResponse: true});
+        },
+    }],
+    fromZigbee: [{
+        cluster: 'manuSpecificTuya',
+        type: ['commandMcuOtaBlockDataRequest'],
+        convert: async (model, msg, publish, options, meta) => {
+            const st = otaImages.get(msg.device.ieeeAddr);
+            const d = msg.data;
+            if (!st || d.key_hi !== st.crc || d.key_lo !== st.size) return;
+            st.requested = true;
+            const chunk = st.data.subarray(d.offset, d.offset + d.size);
+            await msg.endpoint.command('manuSpecificTuya', 'mcuOtaBlockDataResponse', {
+                seq: d.seq, status: chunk.length ? 0 : 1, key_hi: d.key_hi, key_lo: d.key_lo, version: d.version,
+                offset: d.offset, imageData: [...chunk],
+            }, {disableDefaultResponse: true});
+            return {mcu_ota_state: 'transferring', mcu_ota_progress: Math.floor((d.offset + chunk.length) * 100 / st.size)};
+        },
+    }, {
+        cluster: 'manuSpecificTuya',
+        type: ['commandMcuOtaResult'],
+        convert: (model, msg, publish, options, meta) => {
+            otaImages.delete(msg.device.ieeeAddr);
+            return {mcu_ota_state: otaResult[msg.data.status] ?? 'rejected'};
+        },
+    }, {
+        cluster: 'manuSpecificTuya',
+        type: ['commandMcuVersionResponse'],
+        convert: (model, msg, publish, options, meta) => ({mcu_version: versionText(msg.data.version)}),
+    }],
+};
+
 const definition = {
     fingerprint: tuya.fingerprint('TS0601', ['_TZE200_trvstm8d']),
     model: 'TRV_STM8_DIY',
@@ -36,7 +127,7 @@ const definition = {
     // (FW bezczasowy, harmonogram po stronie HA/Better Thermostat).
     // queryOnConfigure: przy nowym parowaniu announce przychodzi przed interview (definicja jeszcze
     // niepodpięta -> brak zapytania, ustawienia `unknown`); configure biegnie po interview.
-    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true, queryOnConfigure: true})],
+    extend: [tuya.modernExtend.tuyaBase({dp: true, queryOnDeviceAnnounce: true, queryOnConfigure: true}), otaExtend],
     exposes: [
         // regulacja: setpoint + temperatura lokalna + tryb
         e.climate()
@@ -159,6 +250,12 @@ const definition = {
         e.numeric('rx_commands', ea.STATE)
             .withDescription('Commands (set) received from the Zigbee module, since FW start (diagnostics). ' +
                 'Compare with the commands sent from Z2M to spot lost ones'),
+        e.enum('ota_result', ea.STATE, [...otaResult, 'none'])
+            .withDescription('Result of the last MCU firmware transfer as seen by the firmware (diagnostics)'),
+        e.numeric('ota_time', ea.STATE).withUnit('s')
+            .withDescription('Duration of the last MCU firmware transfer (diagnostics)'),
+        e.numeric('ota_retries', ea.STATE)
+            .withDescription('Block requests repeated during the last MCU firmware transfer (diagnostics)'),
         e.text('autotune_trace', ea.STATE)
             .withDescription('Auto-tune diagnostics: last try number and result → next speed/sensitivity, try, direction, pass'),
         e.battery(),
@@ -232,6 +329,9 @@ const definition = {
             [51, 'rx_junk', tuya.valueConverter.raw],                    // DP_RX_JUNK
             [52, 'module_wakes', tuya.valueConverter.raw],               // DP_MOD_WAKES
             [53, 'rx_commands', tuya.valueConverter.raw],                // DP_RX_CMDS
+            [54, 'ota_result', {from: (v) => otaResult[v] ?? 'none'}],   // DP_OTA_RESULT (255 = brak)
+            [55, 'ota_time', tuya.valueConverter.raw],                   // DP_OTA_SECS
+            [56, 'ota_retries', tuya.valueConverter.raw],                // DP_OTA_RETRY
             [45, 'stall_periods', tuya.valueConverter.raw],              // DP_STALL_PER
             [46, 'calibration_periods', tuya.valueConverter.raw],        // DP_CAL_PER
             // DP_AT_TRACE: [31..30] trwałość, [29..24] próba, [23..16] prędkość, [15..8] czułość (półpróbki),

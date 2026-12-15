@@ -61,6 +61,10 @@ stm8flash -c stlinkv2 -p stm8l052c6 -R
 A sleeping valve does not answer SWIM — touch a key right before reading/writing (or turn `display_always_on` ON from HA).
 After the first flash the valve calibrates itself; then pair it from the menu (PA).
 
+`build/trvfw.ihx` contains a small **bootloader** (0x8000–0x8FFF) and the firmware (0x9000–): after this one wired flash
+the next versions can go over Zigbee (see *Firmware update over Zigbee* below). `make standalone` builds the firmware
+alone at 0x8000 (`build/trvfw-standalone.ihx`, no bootloader, OTA dry run only).
+
 ![SWIM wiring](docs/swim-wiring.png)
 
 ### Flashing from Android
@@ -77,6 +81,16 @@ connected through USB OTG; it can also wake the valve via MQTT (`display_always_
 
 ## Zigbee2MQTT
 `z2m/trv_stm8.js` — external converter (Z2M 2.x, zigbee-herdsman-converters 26.x); datapoint map in `z2m/README.md`.
+
+### Firmware update over Zigbee (experimental)
+The stock Zigbee module supports Tuya MCU-OTA, so a valve flashed once with `build/trvfw.ihx` (bootloader included)
+takes new firmware from Zigbee2MQTT: `make` → `build/trvfw.ota.json` → publish it as `{"mcu_ota": …}` to
+`zigbee2mqtt/<device>/set` (`tools/ota_push.py` does it through Home Assistant). The firmware stores the request and
+restarts into the bootloader, which fetches the image block by block (48 B), checks CRC32 and starts it. A new image
+that does not run for 2 minutes three times in a row leaves the valve in the bootloader, waiting for another image;
+a transfer that fails before anything was written returns to the old firmware. Holding the home key while inserting
+the batteries enters the bootloader by hand (back to the firmware after 5 min without a transfer). Details:
+[docs/zigbee2mqtt.md](docs/zigbee2mqtt.md#mcu-firmware-update-ota-experimental).
 
 ## Notes
 Hobby project, no warranty — flashing erases the stock MCU firmware (make a backup). No vendor code is included in

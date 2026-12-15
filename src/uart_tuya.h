@@ -59,6 +59,9 @@
 #define DP_RX_JUNK   51   /* report: bajty od modułu poza ramką od startu FW (diag; zgubiony początek ramki) */
 #define DP_MOD_WAKES 52   /* report: wybudzenia MCU przez moduł (linia WAKE_IN) od startu FW (diag) */
 #define DP_RX_CMDS   53   /* report: poprawne polecenia DP_SET od modułu od startu FW (diag) */
+#define DP_OTA_RESULT 54  /* report: wynik ostatniego OTA (0 OK, 1 CRC, 2 timeout, 3 rozmiar, 4 bramka, 255 brak) (diag) */
+#define DP_OTA_SECS  55   /* report: czas ostatniego OTA [s] (diag) */
+#define DP_OTA_RETRY 56   /* report: ponowione prośby o blok w ostatnim OTA (diag) */
 #define DP_AUTOTUNE  35   /* set 1 = start autodoboru; report enum 0 idle, 1 trwa, 2 OK, 3 nieudany */
 
 void uart_init(void);
@@ -70,5 +73,6 @@ void uart_request_cal(uint8_t repeat); /* wynik kalibracji/autodoboru (DP 29–4
 uint8_t uart_idle(void);          /* 1 = można spać (brak ruchu na UART) */
 void uart_request_pairing(void);  /* każ modułowi wejść w tryb parowania (re-join) */
 uint8_t uart_net_joined(void);    /* 1 = moduł zgłasza dołączenie do sieci */
+uint8_t uart_ota_busy(void);      /* 1 = trwa transfer OTA na sucho (OTA_DRY_RUN) — zawór stoi, MCU nie śpi */
 
 #endif

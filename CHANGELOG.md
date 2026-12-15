@@ -19,6 +19,17 @@ Prebuilt files for every version: [Releases](https://github.com/bartek666666/hy3
 - Receive diagnostics (DP 50–53): `rx_bad`, `rx_junk`, `module_wakes`, `rx_commands`. Found when a lone `control_mode`
   command to a sleeping valve got no answer at all. The counters are also sent after any settings write.
 - A frame from the module cut off for more than 50 ms is dropped, so the parser does not wait for the rest of it.
+- **MCU firmware update over Zigbee — step 1, dry run.** The stock Zigbee module supports Tuya MCU-OTA (serial
+  commands 0x0B–0x0E, found by disassembling its firmware). The firmware now answers the version query (1.0.6) and
+  receives a whole image block by block with a CRC32 check, without writing it; result, time and retries in DP 54–56.
+  The converter sends the image (`mcu_ota`), re-sends the notification while the valve sleeps and shows
+  `mcu_ota_state` / `mcu_ota_progress` / `mcu_version`. Tools: `tools/mkota.py` (image from `.ihx`),
+  `tools/ota_push.py` (send through Home Assistant).
+- **Bootloader** (0x8000–0x8FFF, 2.9 KB; firmware moved to 0x9000): fetches the image announced to the firmware, writes
+  it word by word, verifies CRC32 from flash and starts it; trial start with confirmation after 2 minutes (3 failed
+  starts = wait for a new image), return to the old firmware when nothing was written, home key at battery insertion =
+  manual entry. `make` now builds bootloader + firmware (`build/trvfw.ihx`, one wired flash) and the OTA image
+  (`build/trvfw.ota.json`); `make standalone` the firmware alone with the dry run. **Not yet tested on hardware.**
 
 ## [1.0.4] — 2026-12-13
 

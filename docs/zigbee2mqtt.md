@@ -186,6 +186,35 @@ rejected (bad checksum, too long, or cut off for more than 50 ms), bytes outside
 edges from the module, and set commands received. If HA sends a command and `rx_commands` does not grow, the command
 never reached the MCU.
 
+### MCU firmware update (OTA, experimental)
+
+The stock Zigbee module (TYZS5) supports Tuya MCU-OTA: it passes the image from the coordinator to the MCU block by
+block and polls its parent every 250 ms while doing so. The converter implements the coordinator side:
+
+1. `tools/mkota.py build/trvfw.ihx` → `build/trvfw.ota.json` (version from `src/config.h`, size, CRC32, image).
+2. Publish it as `zigbee2mqtt/<device>/set` `{"mcu_ota": <contents of the .ota.json>}` — e.g.
+   `HA_TOKEN=… tools/ota_push.py build/trvfw.ota.json "<device>"` through Home Assistant.
+3. Follow `mcu_ota_state` (`notified` → `transferring` → `ok` / error) and `mcu_ota_progress`.
+
+The converter re-sends the notification up to 3 times (every 30 s) until the valve asks for the first block — the
+first frame to a sleeping valve can be lost. The valve stops moving during a transfer and asks again after 5 s
+without an answer; 10 unanswered requests in a row end the transfer with `timeout`.
+
+**With the bootloader** (`build/trvfw.ihx`, flashed once by wire): the firmware answers the notification, stores it in
+EEPROM, stops the motor and restarts into the bootloader. The bootloader (no LCD, motor off, ~0.5 mA) fetches the image,
+writes it to 0x9000–, checks CRC32 again from flash, reports the result (`mcu_ota_state`) and starts the new firmware.
+The new firmware confirms itself after 2 minutes of running; three starts without the confirmation leave the valve in
+the bootloader waiting for another image. If the transfer fails before the first block is written, the bootloader
+returns to the old firmware. Use `build/trvfw.ota.json` (application only, from 0x9000).
+
+**Without the bootloader** (`make standalone`, dry run): the image is received and checked (CRC32) but not written — a
+safe test of the radio path, timing and battery load. Use `build/trvfw-standalone.ota.json` or any other image.
+`ota_result`, `ota_time`, `ota_retries` (read, DP 54–56) show the firmware's view of the last dry run (result, seconds,
+repeated block requests), sent with the link counters.
+
+`mcu_version` (read with `zigbee2mqtt/<device>/get {"mcu_version": ""}`) returns the version of the running firmware;
+`0.0.0` = the bootloader is waiting for an image.
+
 The link counters (DP 40–44, 50–53) are sent once, with the last repeat of a calibration result (120 s), when the
 module asks for the state, and after any settings write (e.g. `lcd_brightness`).
 
@@ -261,6 +290,12 @@ regulation at `current_heating_setpoint`.
 | `rx_junk` | numeric | R | 0–65535 | — | |
 | `module_wakes` | numeric | R | 0–65535 | — | |
 | `rx_commands` | numeric | R | 0–65535 | — | |
+| `ota_result` | enum | R | ok, crc_error, timeout, too_big, rejected, none | — | |
+| `ota_time` | numeric | R | 0–65535 | s | |
+| `ota_retries` | numeric | R | 0–65535 | — | |
+| `mcu_version` | text | R (get) | e.g. `1.0.6` | — | |
+| `mcu_ota_state` | enum | R | notified, transferring, ok, crc_error, timeout, too_big, rejected | — | |
+| `mcu_ota_progress` | numeric | R | 0–100 | % | |
 | `autotune_trace` | text | R | e.g. `#5 false_end → 70/10 try 2 up pass 1` | — | |
 | `battery` | numeric % | R | 0–100 | — | |
 | `battery_mv` | numeric mV | R | — | — | |

@@ -127,16 +127,17 @@ void cfg_save(void)
  * [4] znacznik raportu  [5..] cal_report_t (raport ostatniej kalibracji)
  * Zapis tylko przy starcie i kalibracji — znikome zużycie EEPROM. */
 #define DIAG_BASE (EEPROM_BASE + 0x40u)
-static void diag_put(uint8_t off, uint8_t v)
+void ee_write(uint16_t addr, uint8_t v)
 {
-    volatile uint8_t *e = (volatile uint8_t *)DIAG_BASE;
+    volatile uint8_t *e = (volatile uint8_t *)addr;
     uint16_t t;
-    if (e[off] == v) return;
+    if (*e == v) return;
     eeprom_unlock();
-    e[off] = v;
+    *e = v;
     for (t = 0; t < 20000 && !(FLASH_IAPSR & 0x04); t++) ;
     FLASH_IAPSR &= ~0x08;
 }
+static void diag_put(uint8_t off, uint8_t v) { ee_write(DIAG_BASE + off, v); }
 void diag_boot(void)
 {
     uint8_t rst = RST_SR;

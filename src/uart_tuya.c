@@ -12,9 +12,11 @@
 #include "thermostat.h"
 #include "power.h"
 #include "autotune.h"
+#include "ota_xfer.h"
+#include "ota_state.h"
 #include "uart_tuya.h"
 
-#define RXBUF 48
+#define RXBUF 80                              /* blok OTA: 9 ramka + 14 nagłówek + OTA_BLOCK 48 */
 
 static volatile uint8_t rxb[RXBUF];
 static volatile uint8_t rxh=0, rxt=0;        /* pierścień */
@@ -269,6 +271,11 @@ static void report_diag(void)
     dp_add(c, DP_RX_JUNK,    0x02, s_rx_junk, 4);
     dp_add(c, DP_MOD_WAKES,  0x02, g_mod_wakes, 4);
     dp_add(c, DP_RX_CMDS,    0x02, s_rx_cmds, 4);
+#ifdef OTA_DRY_RUN
+    dp_add(c, DP_OTA_RESULT, 0x02, g_ota_last, 4);
+    dp_add(c, DP_OTA_SECS,   0x02, g_ota_secs, 4);
+    dp_add(c, DP_OTA_RETRY,  0x02, g_ota_retries, 4);
+#endif
     dp_flush(c);
 }
 
@@ -292,7 +299,7 @@ void uart_request_cal(uint8_t repeat)
 /* 1 = UART bezczynny: nic do odebrania/wysłania, nadawanie skończone, 100 ms ciszy na linii */
 uint8_t uart_idle(void)
 {
-    if (rxt != rxh || flen || report_req || settings_req || cal_req || diag_req || s_qn || !(USART_SR & USART_SR_TC)) return 0;
+    if (rxt != rxh || flen || uart_ota_busy() || report_req || settings_req || cal_req || diag_req || s_qn || !(USART_SR & USART_SR_TC)) return 0;
     return (uint16_t)((uint16_t)g_ms - s_rx_t) >= 100;
 }
 void uart_request_pairing(void){ static const uint8_t b = 0x01; s_net_joined = 0; send_own(CMD_NET_CONFIG, &b, 1); }   /* jak OFW c9be */
@@ -367,7 +374,24 @@ static void handle_dp_set(const uint8_t *p, uint8_t len)
 
 /* product info jak OFW ({"p":"ckud7u2l","v":"2.0.0"}): moduł zgłasza _TZE200_<PID> —
  * własny PID = własny fingerprint w Z2M (produkcyjne głowice: _TZE200_cwnjrr72) */
-static const char PRODUCT_JSON[] = "{\"p\":\"trvstm8d\",\"v\":\"2.0.0\"}";
+static const char PRODUCT_JSON[] = PRODUCT_JSON_STR;
+
+#ifndef OTA_DRY_RUN
+/* notify OTA: zapisz go dla bootloadera, zatrzymaj silnik i daj się zresetować watchdogowi (~1,7 s) —
+ * obraz pobiera bootloader; potwierdzenie 0x0C już wysłane */
+static void ota_reboot_to_boot(const uint8_t *d, uint8_t len)
+{
+    uint8_t i;
+    if (len < OTA_NOTIFY_LEN) return;
+    for (i = 0; i < OTA_NOTIFY_LEN; i++) ee_write(OTA_EE_BASE + OTA_EE_NOTIFY + i, d[i]);
+    ee_write(OTA_EE_BASE + OTA_EE_STATE, OTA_ST_PENDING);
+    ee_write(OTA_EE_BASE + OTA_EE_MAGIC, OTA_MAGIC);
+    disable_irq();
+    P_ODR(MOT_PORT) &= (uint8_t)~(MOT_INMASK | MOT_EN);
+    while (!(USART_SR & USART_SR_TC)) ;
+    for (;;) ;
+}
+#endif
 
 static void dispatch(void)
 {
@@ -403,7 +427,25 @@ static void dispatch(void)
         case CMD_QUERY_STATE:               /* moduł prosi o stan */
             uart_request_report(); uart_request_settings(); uart_request_cal(0); diag_req = 1;
             break;
-        default: break;                     /* 0x03 (odp. na parowanie), 0x24 czas, inne: milcz */
+        case CMD_MCU_VER: {                 /* wersja FW (EF00 mcuVersionRequest) */
+            static const uint8_t v = FW_VERSION_BYTE;
+            send_frame(CMD_MCU_VER, seq, &v, 1);
+            break; }
+        case CMD_OTA_NOTIFY: {              /* nowy obraz: potwierdź, potem prośby o bloki */
+            static const uint8_t ok = 0;
+            send_frame(CMD_OTA_NOTIFY, seq, &ok, 1);
+#ifdef OTA_DRY_RUN
+            ota_xfer_start(data, len, OTA_MAX_SIZE);
+#else
+            ota_reboot_to_boot(data, len);
+#endif
+            break; }
+#ifdef OTA_DRY_RUN
+        case CMD_OTA_BLOCK:
+            ota_xfer_block(data, len);
+            break;
+#endif
+        default: break;                     /* 0x03 (odp. na parowanie), 0x0E (ACK wyniku OTA), 0x24 czas, inne: milcz */
     }
 }
 
@@ -443,5 +485,19 @@ void uart_poll(void)
     if (settings_req) { settings_req=0; report_settings(); }   /* osobną ramką, po stanie */
     if (cal_req) { cal_req=0; report_cal(); }
     if (diag_req) { diag_req=0; report_diag(); }
+#ifdef OTA_DRY_RUN
+    ota_xfer_poll();
+#endif
     tx_service();
 }
+
+#ifdef OTA_DRY_RUN
+/* ---- OTA na sucho (bez bootloadera): pełny transfer z CRC, bez zapisu flash ---- */
+void     ota_hw_send(uint8_t cmd, const uint8_t *d, uint8_t len){ send_own(cmd, d, len); }
+uint16_t ota_hw_ms(void){ return (uint16_t)g_ms; }
+uint8_t  ota_hw_write(uint32_t off, const uint8_t *d, uint8_t len){ (void)off; (void)d; (void)len; return 0; }
+uint8_t  ota_hw_finish(uint8_t st, uint32_t size){ (void)size; diag_req = 1; return st; }   /* wynik też w DP 54–56 */
+uint8_t  uart_ota_busy(void){ return ota_xfer_busy(); }
+#else
+uint8_t  uart_ota_busy(void){ return 0; }
+#endif

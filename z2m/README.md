@@ -78,6 +78,13 @@ device in Z2M (force) and pair again — a re-interview alone does not refresh H
 | 51 | rx_junk (bytes from the module outside a frame, since boot) | value | report | |
 | 52 | module_wakes (wake-line edges from the module, since boot) | value | report | |
 | 53 | rx_commands (set commands received from the module, since boot) | value | report | |
+| 54 | ota_result (last MCU firmware transfer: 0 ok, 1 crc_error, 2 timeout, 3 too_big, 4 rejected, 255 none) | value | report | |
+| 55 | ota_time (duration of the last transfer [s]) | value | report | |
+| 56 | ota_retries (block requests repeated in the last transfer) | value | report | |
+
+MCU firmware update (OTA) does not use DPs: it runs on the Tuya MCU-OTA commands of cluster 0xEF00
+(`mcuVersionRequest`/`Response`, `mcuOtaNotify`, `mcuOtaBlockDataRequest`/`Response`, `mcuOtaResult`), which the
+Zigbee module turns into serial commands 0x0B–0x0E. See *MCU firmware update* in `docs/zigbee2mqtt.md`.
 
 Reports: **state** (DP 1–5, 8, 10, 12, 16, 17) on events, every 3 s while the motor moves (10 s while calibrating) and
 at the end of a move; **settings** (DP 7, 9, 11, 13, 18–28, 37) after boot, after joining the network, on module query
