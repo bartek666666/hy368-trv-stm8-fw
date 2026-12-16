@@ -30,9 +30,11 @@ const halfSamples = {from: (v) => v / 2, to: (v) => Math.round(v * 2)};
 // --- OTA firmware MCU (Tuya MCU-OTA przez klaster EF00; moduł TYZS5 przepisuje to na serial 0x0B–0x0E) ---
 // Start: MQTT zigbee2mqtt/<urządzenie>/set {"mcu_ota": {"version": "1.0.6", "crc": <crc32>, "data": "<base64>"}}
 // (plik z fw/tools/mkota.py). Obraz w pamięci Z2M do końca transferu; MCU sam prosi o kolejne bloki.
-const otaImages = new Map();   // ieeeAddr -> {data, crc, size, version, t0, requested, notifies}
+const otaImages = new Map();   // ieeeAddr -> {data, crc, size, version, last, requested, notifies, publish}
 const OTA_NOTIFY_RETRY_MS = 30000;
 const OTA_NOTIFY_TRIES = 3;
+const OTA_SILENCE_MS = 60000;  // tyle bez prośby o blok = transfer przerwany (bateria, reset) -> stalled / no_response
+const OTA_WATCH_MS = 10000;
 const otaResult = ['ok', 'crc_error', 'timeout', 'too_big', 'rejected'];
 const crc32 = (buf) => {
     let c = 0xFFFFFFFF;
@@ -51,6 +53,7 @@ const versionByte = (v) => {
 const versionText = (b) => `${b >> 6}.${(b >> 4) & 3}.${b & 15}`;
 const otaNotify = async (endpoint, img) => {
     img.notifies++;
+    img.last = Date.now();
     await endpoint.command('manuSpecificTuya', 'mcuOtaNotify', {
         seq: img.notifies, key_hi: img.crc, key_lo: img.size, version: img.version, imageSize: img.size, crc: img.crc,
     }, {disableDefaultResponse: true});
@@ -59,8 +62,10 @@ const otaExtend = {
     isModernExtend: true,
     exposes: [
         e.text('mcu_version', ea.STATE_GET).withDescription('MCU firmware version (read on request)'),
-        e.enum('mcu_ota_state', ea.STATE, ['notified', 'transferring', ...otaResult])
-            .withDescription('MCU firmware update over Zigbee: state of the last update'),
+        e.enum('mcu_ota_state', ea.STATE, ['notified', 'transferring', ...otaResult, 'stalled', 'no_response'])
+            .withDescription('MCU firmware update over Zigbee: state of the last update ' +
+                '(stalled = the valve stopped asking for blocks, e.g. batteries out — send the image again; ' +
+                'no_response = the valve never asked for the first block)'),
         e.numeric('mcu_ota_progress', ea.STATE).withUnit('%')
             .withDescription('MCU firmware update progress'),
     ],
@@ -72,17 +77,26 @@ const otaExtend = {
             const data = Buffer.from(img.data, 'base64');
             const crc = crc32(data);
             if (img.crc !== undefined && (img.crc >>> 0) !== crc) throw new Error(`mcu_ota: CRC ${crc} != ${img.crc}`);
-            const st = {data, crc, size: data.length, version: versionByte(img.version), t0: Date.now(), requested: false, notifies: 0};
+            const st = {data, crc, size: data.length, version: versionByte(img.version), last: 0, requested: false,
+                notifies: 0, publish: meta.publish};
             const ieee = meta.device.ieeeAddr;
             otaImages.set(ieee, st);
             await otaNotify(entity, st);
-            // pierwsza ramka do śpiącej głowicy bywa gubiona — notify ponownie, dopóki MCU nie poprosi o blok
-            const retry = () => setTimeout(async () => {
-                if (otaImages.get(ieee) !== st || st.requested || st.notifies >= OTA_NOTIFY_TRIES) return;
-                try { await otaNotify(entity, st); } catch (err) { /* następna próba */ }
-                retry();
-            }, OTA_NOTIFY_RETRY_MS);
-            retry();
+            // pierwsza ramka do śpiącej głowicy bywa gubiona — notify ponownie, dopóki MCU nie poprosi o blok;
+            // cisza po ostatnim notify / bloku = koniec (MCU sam nie wznowi: bootloader czeka na nowy notify)
+            const watch = setInterval(async () => {
+                if (otaImages.get(ieee) !== st) { clearInterval(watch); return; }
+                const idle = Date.now() - st.last;
+                if (!st.requested && st.notifies < OTA_NOTIFY_TRIES) {
+                    if (idle >= OTA_NOTIFY_RETRY_MS) {
+                        try { await otaNotify(entity, st); } catch (err) { /* następna próba */ }
+                    }
+                } else if (idle >= OTA_SILENCE_MS) {
+                    clearInterval(watch);
+                    otaImages.delete(ieee);
+                    st.publish?.({mcu_ota_state: st.requested ? 'stalled' : 'no_response'});
+                }
+            }, OTA_WATCH_MS);
             return {state: {mcu_ota_state: 'notified', mcu_ota_progress: 0}};
         },
         convertGet: async (entity, key, meta) => {
@@ -97,6 +111,8 @@ const otaExtend = {
             const d = msg.data;
             if (!st || d.key_hi !== st.crc || d.key_lo !== st.size) return;
             st.requested = true;
+            st.last = Date.now();
+            st.publish = publish;
             const chunk = st.data.subarray(d.offset, d.offset + d.size);
             await msg.endpoint.command('manuSpecificTuya', 'mcuOtaBlockDataResponse', {
                 seq: d.seq, status: chunk.length ? 0 : 1, key_hi: d.key_hi, key_lo: d.key_lo, version: d.version,

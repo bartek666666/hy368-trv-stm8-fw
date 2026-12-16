@@ -194,7 +194,9 @@ block and polls its parent every 250 ms while doing so. The converter implements
 1. `tools/mkota.py build/trvfw.ihx` → `build/trvfw.ota.json` (version from `src/config.h`, size, CRC32, image).
 2. Publish it as `zigbee2mqtt/<device>/set` `{"mcu_ota": <contents of the .ota.json>}` — e.g.
    `HA_TOKEN=… tools/ota_push.py build/trvfw.ota.json "<device>"` through Home Assistant.
-3. Follow `mcu_ota_state` (`notified` → `transferring` → `ok` / error) and `mcu_ota_progress`.
+3. Follow `mcu_ota_state` (`notified` → `transferring` → `ok` / error) and `mcu_ota_progress`. `stalled` = the valve
+   stopped asking for blocks for 60 s (batteries out, reset) — publish the image again; `no_response` = it never asked
+   for the first block after 3 notifications.
 
 The converter re-sends the notification up to 3 times (every 30 s) until the valve asks for the first block — the
 first frame to a sleeping valve can be lost. The valve stops moving during a transfer and asks again after 5 s
@@ -293,8 +295,8 @@ regulation at `current_heating_setpoint`.
 | `ota_result` | enum | R | ok, crc_error, timeout, too_big, rejected, none | — | |
 | `ota_time` | numeric | R | 0–65535 | s | |
 | `ota_retries` | numeric | R | 0–65535 | — | |
-| `mcu_version` | text | R (get) | e.g. `1.0.6` | — | |
-| `mcu_ota_state` | enum | R | notified, transferring, ok, crc_error, timeout, too_big, rejected | — | |
+| `mcu_version` | text | R (get) | e.g. `1.1.0` | — | |
+| `mcu_ota_state` | enum | R | notified, transferring, ok, crc_error, timeout, too_big, rejected, stalled, no_response | — | |
 | `mcu_ota_progress` | numeric | R | 0–100 | % | |
 | `autotune_trace` | text | R | e.g. `#5 false_end → 70/10 try 2 up pass 1` | — | |
 | `battery` | numeric % | R | 0–100 | — | |

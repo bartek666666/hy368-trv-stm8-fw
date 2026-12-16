@@ -80,7 +80,7 @@
 #define UART_BRR2 0x02
 
 /* ---- Wersja FW (odpowiedź na 0x0B / OTA): kodowanie Tuya (maj<<6)|(min<<4)|patch, patch 0..15 ---- */
-#define FW_VERSION_BYTE ((1u << 6) | (0u << 4) | 6u)   /* 1.0.6 */
+#define FW_VERSION_BYTE ((1u << 6) | (1u << 4) | 0u)   /* 1.1.0 */
 #define OTA_MAX_SIZE    0x7000u   /* obszar aplikacji 0x9000–0xFFFF (etap 2); w transferze na sucho tylko limit */
 
 /* ---- Tick systemowy ---- */

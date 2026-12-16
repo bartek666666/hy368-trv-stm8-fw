@@ -88,8 +88,11 @@ takes new firmware from Zigbee2MQTT: `make` → `build/trvfw.ota.json` → publi
 `zigbee2mqtt/<device>/set` (`tools/ota_push.py` does it through Home Assistant). The firmware stores the request and
 restarts into the bootloader, which fetches the image block by block (48 B), checks CRC32 and starts it. A new image
 that does not run for 2 minutes three times in a row leaves the valve in the bootloader, waiting for another image;
-a transfer that fails before anything was written returns to the old firmware. Holding the home key while inserting
-the batteries enters the bootloader by hand (back to the firmware after 5 min without a transfer). Details:
+a transfer cut off half way (e.g. batteries out) leaves the bootloader waiting, and sending the image again finishes it.
+Tested on one valve: interrupted transfer, a hanging image and the trial start all recovered over Zigbee. Entering the
+bootloader by hand (home key at battery insertion) does not work yet — the touch front end does not see the key that
+early — so a firmware with a broken update path can only be fixed by wire. Coming from v1.0.x: flash
+`trvfw-v1.1.0.ihx` once by wire (calibration, settings and pairing stay in EEPROM), later versions go over Zigbee. Details:
 [docs/zigbee2mqtt.md](docs/zigbee2mqtt.md#mcu-firmware-update-ota-experimental).
 
 ## Notes
