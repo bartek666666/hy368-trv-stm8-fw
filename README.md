@@ -92,8 +92,8 @@ a transfer cut off half way (e.g. batteries out) leaves the bootloader waiting, 
 Tested on one valve: interrupted transfer, a hanging image and the trial start all recovered over Zigbee. Entering the
 bootloader by hand (home key at battery insertion) does not work yet — the touch front end does not see the key that
 early — so a firmware with a broken update path can only be fixed by wire. Coming from v1.0.x: flash
-`trvfw-v1.1.0.ihx` once by wire (calibration, settings and pairing stay in EEPROM), later versions go over Zigbee. Details:
-[docs/zigbee2mqtt.md](docs/zigbee2mqtt.md#mcu-firmware-update-ota-experimental).
+`trvfw-v1.1.0.ihx` once by wire (calibration, settings and pairing stay in EEPROM), later versions go over Zigbee. Step by step:
+[How to update a valve](docs/zigbee2mqtt.md#how-to-update-a-valve).
 
 ## Notes
 Hobby project, no warranty — flashing erases the stock MCU firmware (make a backup). No vendor code is included in

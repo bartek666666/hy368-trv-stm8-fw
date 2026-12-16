@@ -188,15 +188,57 @@ never reached the MCU.
 
 ### MCU firmware update (OTA, experimental)
 
-The stock Zigbee module (TYZS5) supports Tuya MCU-OTA: it passes the image from the coordinator to the MCU block by
-block and polls its parent every 250 ms while doing so. The converter implements the coordinator side:
+#### How to update a valve
 
-1. `tools/mkota.py build/trvfw.ihx` → `build/trvfw.ota.json` (version from `src/config.h`, size, CRC32, image).
-2. Publish it as `zigbee2mqtt/<device>/set` `{"mcu_ota": <contents of the .ota.json>}` — e.g.
-   `HA_TOKEN=… tools/ota_push.py build/trvfw.ota.json "<device>"` through Home Assistant.
-3. Follow `mcu_ota_state` (`notified` → `transferring` → `ok` / error) and `mcu_ota_progress`. `stalled` = the valve
-   stopped asking for blocks for 60 s (batteries out, reset) — publish the image again; `no_response` = it never asked
-   for the first block after 3 notifications.
+**Once, by wire:** the valve needs the bootloader. Flash `trvfw-vX.Y.Z.ihx` from a release (v1.1.0 or later — **not**
+the `-standalone` file) with the ST-Link or the Android flasher. Settings, calibration and the Zigbee pairing are kept.
+Install the converter `trv_stm8.js` from the same release and restart Zigbee2MQTT once, so the new entities appear.
+
+**Every later version, over Zigbee:**
+
+1. Download `trvfw-vX.Y.Z.ota.json` from the release (from source: `make` → `build/trvfw.ota.json`) and update the
+   converter if the release notes say so.
+2. Send it to one valve, as the payload `{"mcu_ota": <whole contents of the .ota.json>}` on the topic
+   `zigbee2mqtt/<device>/set`:
+   - with access to the MQTT broker:
+     ```sh
+     mosquitto_pub -h <broker> -u <user> -P <password> -t 'zigbee2mqtt/<device>/set' \
+       -m "{\"mcu_ota\": $(cat trvfw-vX.Y.Z.ota.json)}"
+     ```
+   - through Home Assistant (no broker access needed; long-lived token from your HA profile → Security):
+     ```sh
+     HA_URL=http://homeassistant.local:8123 HA_TOKEN=<token> tools/ota_push.py trvfw-vX.Y.Z.ota.json "<device>"
+     ```
+3. Watch `mcu_ota_state` and `mcu_ota_progress` in HA:
+   - `notified` — waiting for the valve. It sleeps, so the first block request can take up to ~1.5 min (the converter
+     repeats the notification every 30 s, 3 times).
+   - `transferring` — about 3 minutes for ~16 KB. The valve does not move meanwhile and the display goes off when it
+     restarts into the bootloader.
+   - `ok` — the new firmware starts by itself. Read `zigbee2mqtt/<device>/get` `{"mcu_version": ""}` to check: the first
+     answer can be the module's cached `2.0.0`, ask again.
+4. Update the valves **one at a time** — each transfer keeps the Zigbee network busy.
+
+**If something goes wrong** the valve stays safe — the old firmware keeps running, or the bootloader waits for an image:
+
+| You see | Meaning | Do |
+|---|---|---|
+| `no_response` | the valve never asked for the first block | check it is online (`last_seen`), send again |
+| `stalled` | it stopped asking half way (batteries out, reset, radio) | send the same image again |
+| `crc_error` | the written image does not match | send again; if it repeats, download the file again |
+| `timeout` | 10 block requests in a row got no answer | send again, closer to a router if it repeats |
+| `too_big` | the image does not fit (wrong file, e.g. a full `.ihx` turned into JSON) | use the `.ota.json` from the release |
+| `mcu_version` `0.0.0`, display off | the bootloader is waiting (interrupted transfer, or a new firmware that failed to start 3 times) | send an image — the same one or the previous version |
+| `ok` but `mcu_version` unchanged | the valve has no bootloader (`-standalone` or older than v1.1.0) | flash `trvfw-vX.Y.Z.ihx` by wire once |
+
+Entering the bootloader by hand (home key at battery insertion) does not work yet: a firmware that runs but cannot take
+an update any more can only be fixed by wire. Try every new version on one valve before the others.
+
+#### How it works
+
+The stock Zigbee module (TYZS5) supports Tuya MCU-OTA: it passes the image from the coordinator to the MCU block by
+block and polls its parent every 250 ms while doing so. The converter implements the coordinator side: it keeps the
+image in memory, sends the notification (`mcuOtaNotify`), answers each block request and publishes the result. From
+source, `tools/mkota.py build/trvfw.ihx` makes the `.ota.json` (version from `src/config.h`, size, CRC32, image).
 
 The converter re-sends the notification up to 3 times (every 30 s) until the valve asks for the first block — the
 first frame to a sleeping valve can be lost. The valve stops moving during a transfer and asks again after 5 s

@@ -3,6 +3,12 @@
 All notable changes to the firmware, the Zigbee2MQTT converter and the docs.
 Prebuilt files for every version: [Releases](https://github.com/bartek666666/hy368-trv-stm8-fw/releases).
 
+## [Unreleased]
+
+### Added
+- Docs: [How to update a valve](docs/zigbee2mqtt.md#how-to-update-a-valve) — step by step OTA with the release files,
+  what each `mcu_ota_state` means and what to do.
+
 ## [1.1.0] — 2026-12-16
 
 **Firmware updates over Zigbee.** After one wired flash of `trvfw-v1.1.0.ihx` (bootloader + firmware) later versions
